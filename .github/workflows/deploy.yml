@@ -40,7 +40,7 @@ jobs:
           mkdir -p _site
           cp -r dist/. _site/
           echo "${{ github.sha }}" > _site/version.txt
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
       - id: deployment

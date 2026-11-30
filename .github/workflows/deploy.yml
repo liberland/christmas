@@ -1,0 +1,78 @@
+name: Deploy christmas.ll.land
+
+# Takes the christmas-gala/ folder from liberland/site, builds it (Vite + React,
+# prerendered) and publishes it at https://christmas.ll.land (the page's canonical home).
+# On a schedule (GitHub runs it every few hours, not every 5 minutes) it checks whether christmas-gala/ changed since the last deploy
+# (the deployed commit is written to /version.txt) and only deploys when it did.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '*/5 * * * *'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.src.outputs.sha }}
+      deploy: ${{ steps.src.outputs.deploy }}
+    steps:
+      - id: src
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          sha=$(gh api "repos/liberland/site/commits?sha=master&path=christmas-gala&per_page=1" --jq '.[0].sha')
+          live=$(curl -fsS --max-time 20 https://christmas.ll.land/version.txt 2>/dev/null | tr -d '[:space:]' || true)
+          echo "latest christmas-gala/ commit: $sha, deployed: ${live:-none}"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" != "schedule" ] || [ "$sha" != "$live" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    needs: check
+    if: needs.check.outputs.deploy == 'true'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: liberland/site
+          ref: ${{ needs.check.outputs.sha }}
+          sparse-checkout: christmas-gala
+      - uses: actions/configure-pages@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the Christmas Gala page
+        working-directory: christmas-gala
+        env:
+          BASE_PATH: /
+          SITE_URL: https://christmas.ll.land/
+        run: npm install --no-audit --no-fund && npm run build
+      - name: Assemble site
+        run: |
+          mkdir -p _site
+          cp -r christmas-gala/dist/. _site/
+          echo "${{ needs.check.outputs.sha }}" > _site/version.txt
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

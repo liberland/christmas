@@ -111,6 +111,7 @@ export const zh = {
         role: '利伯兰公民 · 科技企业家',
         talk: { title: 'AI 驱动的公民服务门户', text: '介绍他的新项目：一个借助人工智能、让捷克公民更便捷地获取公共服务与信息的门户。' },
       },
+      { role: '捷克数学家 · 公民与政治活动家' },
       {
         role: '捷克风险投资人',
         talk: { title: '被 AI 改写的旧结构', text: '人工智能如何拆解并重建组织与经济的运行方式。' },
@@ -179,7 +180,8 @@ export const zh = {
   registration: {
     openLabel: '通过电子邮件报名',
     tickets: [{ group: '利伯兰公民' }, { group: '电子居民' }, { group: '公众' }],
-    instructions: '须提前报名。请发送电子邮件，并注明您是利伯兰公民、电子居民还是公众。',
+    ticketLinks: [{ label: '普通门票 — 100 美元' }, { label: '电子居民门票 — 50 美元' }, { label: '公民门票 — 免费' }],
+    instructions: '须提前报名。请在下方选择门票——付款由 Stripe 处理。',
     updatesLabel: 'liberland.org 最新消息',
   },
 

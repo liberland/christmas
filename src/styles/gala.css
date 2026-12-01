@@ -560,6 +560,8 @@ p { margin: 0; }
 .ticket-price { font: 500 26px/1 var(--f-display); color: var(--gold-hi); white-space: nowrap; }
 .ticket-price--free { font-style: italic; }
 .reg-card .reg-btn { width: 100%; gap: 12px; }
+.ticket-options { display: flex; flex-direction: column; gap: 12px; margin-top: 26px; }
+.reg-card .ticket-options .btn { width: 100%; margin-top: 0; padding: 0 18px; }
 .reg-btn svg { width: 20px; height: 20px; flex: none; }
 .reg-card .reg-address { margin-top: 12px; text-align: center; font-size: 15px; }
 .reg-address a { color: var(--gold-hi); text-underline-offset: 3px; }

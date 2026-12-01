@@ -336,6 +336,15 @@ const base = {
         },
       },
       {
+        name: 'Karel Janeček',
+        role: 'Czech mathematician · civic and political activist',
+        attendance: 'confirmed',
+        note: null,
+        portrait: null,
+        initials: 'KJ',
+        credit: null,
+      },
+      {
         name: 'Vojtěch Roček',
         role: 'Czech venture capitalist',
         attendance: 'confirmed',
@@ -461,8 +470,14 @@ const base = {
       { group: 'General public', price: 100 },
     ] as { group: string; price: number }[],
     currency: 'USD',
+    /** Ticket checkout buttons (Stripe), shown in this order on the ticket card. */
+    ticketLinks: [
+      { label: 'General Admission — $100', url: 'https://buy.stripe.com/14A28q5fgdOb0B07d6a3u0a' },
+      { label: 'E-Resident Ticket — $50', url: 'https://buy.stripe.com/eVq28qePQ5hF5Vk2WQa3u0c' },
+      { label: 'Citizen Ticket — Free', url: 'https://buy.stripe.com/28EcN47no4dB1F4692a3u0b' },
+    ] as { label: string; url: string }[],
     /** What people must say in their RSVP. */
-    instructions: 'Registration is required. Write to us and tell us whether you are a citizen of Liberland, an e‑resident or a member of the public.',
+    instructions: 'Registration is required. Choose your ticket below — checkout is handled by Stripe.',
     updatesUrl: 'https://liberland.org/' as string | null,
     updatesLabel: 'News on liberland.org',
   },

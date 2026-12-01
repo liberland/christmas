@@ -12,7 +12,7 @@ import { Star } from './Ornaments';
 export function Registration() {
   const r = event.registration;
   const mailto = rsvpMailto();
-  const open = r.status === 'open' && (!!mailto || !!r.url);
+  const open = r.status === 'open' && (r.ticketLinks.length > 0 || !!mailto || !!r.url);
   return (
     <aside className="reg-card reveal" id="register" aria-labelledby="reg-title">
       <p className="eyebrow">{t.registration.eyebrow}</p>
@@ -29,25 +29,25 @@ export function Registration() {
             ))}
           </ul>
           <p>{r.instructions}</p>
+          {r.ticketLinks.length > 0 && (
+            <div className="ticket-options">
+              {r.ticketLinks.map((tl) => (
+                <a key={tl.url} href={tl.url} target="_blank" rel="noopener noreferrer" className="btn btn-gold">
+                  {tl.label}
+                </a>
+              ))}
+            </div>
+          )}
           {mailto ? (
-            <>
-              <a className="btn btn-gold reg-btn" href={mailto}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                  <rect x="3" y="5.5" width="18" height="13" rx="1.5" />
-                  <path d="M3.5 6.5l8.5 6.5 8.5-6.5" />
-                </svg>
-                {r.openLabel}
-              </a>
-              <p className="reg-address">
-                {t.registration.orWrite} <a href={`mailto:${r.email}`}>{r.email}</a>
-              </p>
-            </>
-          ) : (
-            <a className="btn btn-gold reg-btn" href={r.url!} {...externalLinkProps}>
+            <p className="reg-address">
+              {t.registration.questions} <a href={mailto}>{r.email}</a>
+            </p>
+          ) : r.url ? (
+            <a className="btn btn-ivory btn-sm reg-btn" href={r.url} {...externalLinkProps}>
               {r.openLabel}
               <NewTab />
             </a>
-          )}
+          ) : null}
           <p className="reg-fine">
             <Star /> {t.registration.fine}
           </p>

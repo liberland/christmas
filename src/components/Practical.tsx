@@ -16,7 +16,7 @@ export function Practical() {
   const pr = event.practical;
   const reg = event.registration;
   const mailto = rsvpMailto();
-  const regOpen = reg.status === 'open' && (!!mailto || !!reg.url);
+  const regOpen = reg.status === 'open' && (reg.ticketLinks.length > 0 || !!mailto || !!reg.url);
 
   return (
     <section className="practical" id="information" aria-labelledby="info-title">

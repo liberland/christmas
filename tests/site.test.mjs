@@ -78,7 +78,7 @@ try {
   check(text.includes('subject to final programme confirmation'), 'schedule is marked as planned');
   check(/already EVM-compatible/.test(text) && /planned next generation/.test(text), 'V2 is planned; the existing chain is EVM-compatible');
   const speakers = await page.$$eval('.speaker h3', (hs) => hs.map((h) => h.textContent));
-  check(speakers.join() === 'Vít Jedlička,Daniel Vávra,Vojtěch Roček,Martin Groch,Jan Schlüter,Balázs Magyar', `confirmed speakers: ${speakers.join(', ')}`);
+  check(speakers.join() === 'Vít Jedlička,Daniel Vávra,Karel Janeček,Vojtěch Roček,Martin Groch,Jan Schlüter,Balázs Magyar', `confirmed speakers: ${speakers.join(', ')}`);
   check(/Old Structures Rewritten by AI/.test(text) && /David nuclear reactor/.test(text) && /Gornja Siga digital archive/.test(text), 'speakers show their talks');
   check(!/Gorja Siga|Christmas\.ll\.land gathering/i.test(text), 'copy corrections hold (Gornja Siga; the event is the Grand Christmas Gala)');
   const faces = await page.$$eval('.face h3', (hs) => hs.map((h) => h.textContent));
@@ -87,8 +87,10 @@ try {
   check((await page.locator('.face-status--confirmed').count()) === 0, 'other personalities are not marked "Confirmed"');
   check(/AI and the state/.test(text), 'programme has the AI theme');
   check((await page.locator('input, textarea, select, form').count()) === 0, 'no form collects personal data');
-  const rsvp = await page.locator('#register a.reg-btn').getAttribute('href');
-  check(/^mailto:rsvp@liberland\.org\?subject=/.test(rsvp ?? ''), `RSVP button opens a pre-filled e-mail to rsvp@liberland.org (${(rsvp ?? '').slice(0, 40)}…)`);
+  const tix = await page.$$eval('#register .ticket-options a', (as) => as.map((a) => [a.textContent.trim(), a.href, a.target, a.rel].join(' ')));
+  check(tix.length === 3 && /^General Admission — \$100 https:\/\/buy\.stripe\.com\/14A28q5fgdOb0B07d6a3u0a _blank noopener noreferrer$/.test(tix[0]) && /^E-Resident Ticket — \$50 https:\/\/buy\.stripe\.com\/eVq28qePQ5hF5Vk2WQa3u0c/.test(tix[1]) && /^Citizen Ticket — Free https:\/\/buy\.stripe\.com\/28EcN47no4dB1F4692a3u0b/.test(tix[2]), `three Stripe ticket buttons (${tix.join(' | ')})`);
+  const rsvp = await page.locator('#register .reg-address a').getAttribute('href');
+  check(/^mailto:rsvp@liberland\.org\?subject=/.test(rsvp ?? ''), `RSVP link opens a pre-filled e-mail to rsvp@liberland.org (${(rsvp ?? '').slice(0, 40)}…)`);
   check(/citizen of Liberland \/ e-resident \/ member of the public/.test(decodeURIComponent(rsvp ?? '')), 'RSVP e-mail asks citizen / e-resident / public');
   const prices = await page.$$eval('.tickets li', (ls) => ls.map((l) => l.textContent.replace(/\s+/g, ' ').trim()));
   check(prices.join('|') === 'Citizens of LiberlandFree|E-residents50 USD|General public100 USD', `ticket prices: ${prices.join(' | ')}`);
@@ -223,7 +225,7 @@ try {
     check(zhText.includes('2026年12月18日（星期五）'), 'zh: date in Chinese format');
     const zhPrices = await p.$$eval('.tickets li', (ls) => ls.map((l) => l.textContent.replace(/\s+/g, '')));
     check(zhPrices.join('|') === '利伯兰公民免费|电子居民50美元|公众100美元', `zh: ticket prices (${zhPrices.join(' | ')})`);
-    const zhMail = decodeURIComponent((await p.locator('#register a.reg-btn').getAttribute('href')) ?? '');
+    const zhMail = decodeURIComponent((await p.locator('#register .reg-address a').getAttribute('href')) ?? '');
     check(zhMail.startsWith('mailto:rsvp@liberland.org?subject=RSVP：') && zhMail.includes('利伯兰公民 citizen'), 'zh: RSVP e-mail pre-filled in Chinese (with English labels)');
     const leftovers = ['Discover the Gala', 'Reserve your place', 'Watch the film', 'The Faces of the Evening', 'Before you travel', 'Skip to content'].filter((x) => zhText.includes(x));
     check(leftovers.length === 0, `zh: no English interface text left ${leftovers.join(', ')}`);

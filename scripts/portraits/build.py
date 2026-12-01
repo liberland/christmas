@@ -37,12 +37,20 @@ PORTRAITS = {
         "url": "https://cdn.liberland.org/files/raw/19a9d2728f32df479c61419c06169f82548ba3aa/17907051933440.8125678538108698-congress-all-2026.9..jpg",
         "box": (2034, 1582, 368),
     },
+    # supplied directly by the organisers (no public URL): keep the raw file next to this script
+    "karel-janecek": {
+        "raw": "karel-janecek.raw.png",
+        "url": None,
+        "box": (25, 100, 410),
+    },
 }
 
 
 def fetch(p):
     path = os.path.join(HERE, p["raw"])
     if not os.path.exists(path):
+        if not p["url"]:
+            raise FileNotFoundError(f"{p['raw']} (supplied file, no download URL)")
         req = urllib.request.Request(p["url"], headers={"User-Agent": UA})
         with urllib.request.urlopen(req, timeout=60) as r, open(path, "wb") as f:
             f.write(r.read())
@@ -59,7 +67,10 @@ def grade(im):
 
 
 os.makedirs(DST, exist_ok=True)
+only = sys.argv[1:]  # optional: build just these slugs
 for slug, p in PORTRAITS.items():
+    if only and slug not in only:
+        continue
     try:
         im = Image.open(fetch(p)).convert("RGB")
     except Exception as e:  # network or rate limit: leave the placeholder in place

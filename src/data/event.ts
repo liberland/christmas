@@ -340,9 +340,9 @@ const base = {
         role: 'Czech mathematician · civic and political activist',
         attendance: 'confirmed',
         note: null,
-        portrait: null,
+        portrait: 'images/faces/karel-janecek.webp',
         initials: 'KJ',
-        credit: null,
+        credit: 'Karel Janeček — portrait supplied to the organisers (cropped, colour-graded)',
       },
       {
         name: 'Vojtěch Roček',

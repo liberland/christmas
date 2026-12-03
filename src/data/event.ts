@@ -392,6 +392,10 @@ const base = {
         portrait: 'images/faces/balazs-magyar.webp',
         initials: 'BM',
         credit: 'Balázs Magyar — official Liberland media, liberland.org (27 Sept 2026)',
+        talk: {
+          title: 'The new generation of the Liberland Blockchain',
+          text: 'On Liberland Blockchain V2, the planned next generation of Liberland’s blockchain, built on Ethereum technology.',
+        },
       },
     ] as Person[],
     /** Further Liberland personalities (not speaking). A portrait here says nothing about attendance unless `attendance` does. */

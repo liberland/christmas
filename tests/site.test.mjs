@@ -100,13 +100,13 @@ try {
   check(/18:30\s*Grand Christmas Gala/.test(text.replace(/\s+/g, ' ')) && text.includes('Christmas gala at 18:30'), 'the gala starts at 18:30 (programme + summary)');
   check(/already EVM-compatible/.test(text) && /planned next generation/.test(text), 'V2 is planned; the existing chain is EVM-compatible');
   const speakers = await page.$$eval('.speaker h3', (hs) => hs.map((h) => h.textContent));
-  check(speakers.join() === 'Vít Jedlička,Daniel Vávra,Karel Janeček,Vojtěch Roček,Martin Groch,Jan Schlüter,Balázs Magyar,Katherine Tosi,Libor Vondráček,Frauke & Rolland,David Kretz', `confirmed speakers: ${speakers.join(', ')}`);
-  check(/Old Structures Rewritten by AI/.test(text) && /David nuclear reactor/.test(text) && /Gornja Siga digital archive/.test(text) && /new generation of the Liberland Blockchain/.test(text) && /Liberland Academy at Liberland Ark Village/.test(text) && /Libertarian parties abroad/.test(text) && /Ministry of Peace and Love of Liberland/.test(text), 'speakers show their talks');
+  check(speakers.join() === 'Vít Jedlička,Daniel Vávra,Karel Janeček,Vojtěch Roček,Martin Groch,Jan Schlüter,Balázs Magyar,Katherine Tosi,Libor Vondráček,Frauke & Rolland', `confirmed speakers: ${speakers.join(', ')}`);
+  check(/Old Structures Rewritten by AI/.test(text) && /David nuclear reactor/.test(text) && /Gornja Siga digital archive/.test(text) && /new generation of the Liberland Blockchain/.test(text) && /Liberland Academy at Liberland Ark Village/.test(text) && /Libertarian parties abroad/.test(text) && /D21 and AI/.test(text) && /Ministry of Peace and Love of Liberland/.test(text), 'speakers show their talks');
   check(!/Gorja Siga|Christmas\.ll\.land gathering/i.test(text), 'copy corrections hold (Gornja Siga; the event is the Grand Christmas Gala)');
   const faces = await page.$$eval('.face h3', (hs) => hs.map((h) => h.textContent));
-  check(faces.length === 0, `no unconfirmed personalities listed (${faces.join(', ')})`);
+  check(faces.join() === 'David Kretz', `only confirmed guests listed besides the speakers (${faces.join(', ')})`);
   check(!/Roger Ver/.test(html), 'Roger Ver appears nowhere on the page');
-  check((await page.locator('.face-status--confirmed').count()) === 0, 'other personalities are not marked "Confirmed"');
+  check((await page.locator('.face-status').count()) === (await page.locator('.face-status--confirmed').count()), 'every other personality listed is a confirmed guest');
   check(/AI and the state/.test(text), 'programme has the AI theme');
   check((await page.locator('input, textarea, select, form').count()) === 0, 'no form collects personal data');
   const tix = await page.$$eval('#register .ticket-options a', (as) => as.map((a) => [a.textContent.trim(), a.href, a.target, a.rel].join(' ')));

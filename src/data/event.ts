@@ -343,15 +343,19 @@ const base = {
         portrait: 'images/faces/karel-janecek.webp',
         initials: 'KJ',
         credit: 'Karel Janeček — portrait supplied to the organisers (cropped, colour-graded)',
+        talk: {
+          title: 'D21 and AI',
+          text: 'On the D21 voting method and artificial intelligence.',
+        },
       },
       {
         name: 'Vojtěch Roček',
         role: 'Czech venture capitalist',
         attendance: 'confirmed',
         note: null,
-        portrait: null,
+        portrait: 'images/faces/vojtech-rocek.webp',
         initials: 'VR',
-        credit: null,
+        credit: 'Vojtěch Roček — portrait supplied to the organisers (cropped, colour-graded)',
         talk: {
           title: 'Old Structures Rewritten by AI',
           keynote: true,
@@ -363,9 +367,9 @@ const base = {
         role: 'Deep-tech and energy innovator',
         attendance: 'confirmed',
         note: null,
-        portrait: null,
+        portrait: 'images/faces/martin-groch.webp',
         initials: 'MG',
-        credit: null,
+        credit: 'Martin Groch — portrait supplied to the organisers (cropped, colour-graded)',
         talk: {
           title: 'AI and the David nuclear reactor',
           text: 'How AI is used in designing David, a nuclear reactor, and what that means for advanced hardware and clean energy.',
@@ -449,6 +453,15 @@ const base = {
     /** Further Liberland personalities (not speaking). A portrait here says nothing about attendance unless `attendance` does. */
     note: 'Personalities shown here are not necessarily attending or speaking. The final programme will confirm who takes part.',
     people: [
+      {
+        name: 'David Kretz',
+        role: '',
+        attendance: 'confirmed',
+        note: null,
+        portrait: null,
+        initials: 'DK',
+        credit: null,
+      },
     ] as Person[],
   },
 

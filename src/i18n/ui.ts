@@ -29,6 +29,7 @@ const en = {
     liberland: 'Liberland',
     grand: ['Grand ', 'Christmas', ' Gala'] as Title,
     proposed: 'proposed',
+    from: (time: string) => `from ${time}`,
     pendingLine: 'Proposed date · not yet confirmed',
     discover: 'Discover the Gala',
     viewProgramme: 'View Programme',
@@ -57,7 +58,7 @@ const en = {
   },
   faces: {
     eyebrow: 'Speakers & Guests',
-    title: ['When AI meets ', 'the state', ''] as Title,
+    title: ['How will AI change ', 'the face of state', '?'] as Title,
     keynote: 'Keynote',
     speaker: 'Confirmed speaker',
     others: 'Also from Liberland',
@@ -222,6 +223,7 @@ const zh: typeof en = {
     liberland: '利伯兰',
     grand: ['', '圣诞', '盛典'],
     proposed: '拟定',
+    from: (time: string) => `${time} 开始`,
     pendingLine: '拟定日期 · 尚未确认',
     discover: '探索盛典',
     viewProgramme: '查看日程',
@@ -250,7 +252,7 @@ const zh: typeof en = {
   },
   faces: {
     eyebrow: '演讲嘉宾',
-    title: ['当 AI 遇见', '国家', ''],
+    title: ['AI 将如何改变', '国家的面貌', '？'],
     keynote: '主旨演讲',
     speaker: '已确认演讲嘉宾',
     others: '利伯兰人物',

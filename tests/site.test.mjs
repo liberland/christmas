@@ -99,6 +99,8 @@ try {
   check(text.includes('subject to final programme confirmation'), 'schedule is marked as planned');
   check(/18:30\s*Grand Christmas Gala/.test(text.replace(/\s+/g, ' ')) && text.includes('Christmas gala at 18:30'), 'the gala starts at 18:30 (programme + summary)');
   check(/already EVM-compatible/.test(text) && /planned next generation/.test(text), 'V2 is planned; the existing chain is EVM-compatible');
+  check(/18 December 2026 · 15:00/.test(await page.$eval('.hero-eyebrow', (e) => e.textContent)) && /from 15:00/.test(await page.$eval('.hero-details', (e) => e.textContent)), 'hero shows the 15:00 start');
+  check((await page.$eval('#faces-title', (e) => e.textContent)) === 'How will AI change the face of state?', 'speakers section asks: How will AI change the face of state?');
   const speakers = await page.$$eval('.speaker h3', (hs) => hs.map((h) => h.textContent));
   check(speakers.join() === 'Vít Jedlička,Daniel Vávra,Karel Janeček,Vojtěch Roček,Martin Groch,Jan Schlüter,Balázs Magyar,Katherine Tosi,Libor Vondráček,Frauke & Rolland', `confirmed speakers: ${speakers.join(', ')}`);
   check(/Old Structures Rewritten by AI/.test(text) && /David nuclear reactor/.test(text) && /Gornja Siga digital archive/.test(text) && /new generation of the Liberland Blockchain/.test(text) && /Liberland Academy at Liberland Ark Village/.test(text) && /Libertarian parties abroad/.test(text) && /AIM 271/.test(text) && /Ministry of Peace and Love of Liberland/.test(text), 'speakers show their talks');
@@ -396,7 +398,7 @@ try {
         await pop.close();
         await a.locator('.seat-hold').waitFor();
         const txt = (await a.locator('.seat-hold').textContent()) ?? '';
-        const seatId = (txt.match(/seat ([B-F][1-8])/) || [])[1];
+        const seatId = (txt.match(/seat ([AC-F][1-8])/) || [])[1];
         check(!!seatId, `a random non-VIP seat is reserved for them (${txt.trim().slice(0, 60)})`);
         const rec = (await admin('/admin/data')).holds.find((h) => h.seat === seatId && h.status === 'held');
         check(rec?.auto === true && rec?.ticket === 'eresident', 'admin sees it as auto-assigned, with the ticket chosen');

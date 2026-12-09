@@ -50,6 +50,7 @@ export function Hero() {
       <div className="wrap hero-inner">
         <p className="eyebrow hero-eyebrow">
           {event.city} <Star /> {dateConfirmed ? dateDayMonthYear() : `${dateDayMonthYear()} · ${t.hero.proposed}`}
+          {event.date.startTime && ` · ${event.date.startTime}`}
         </p>
         <h1 id="hero-title" className="hero-title">
           <span className="hero-liberland">{t.hero.liberland}</span>
@@ -61,7 +62,10 @@ export function Hero() {
         <Flourish className="hero-flourish" />
         <p className="hero-sub">{event.tagline}</p>
         <p className="hero-details">
-          <span>{dateLong()}</span>
+          <span>
+            {dateLong()}
+            {event.date.startTime && ` · ${t.hero.from(event.date.startTime)}`}
+          </span>
           <Star />
           <span>{v.name}</span>
         </p>

@@ -78,7 +78,7 @@ function speakerCard(p) {
       ${title ? `<div class="talk" style="font-size:${tsize}px">“${esc(title)}”</div>` : `<div class="tba" style="font-size:20px">Topic to be announced</div>`}
     </div>
     ${ornament}
-    <div class="foot" style="font-size:19px;margin-top:16px">${esc(when)} · ${esc(where)}</div>
+    <div class="foot" style="font-size:19px;margin-top:16px">${esc(when)} · ${esc(event.date.startTime ?? '')} · ${esc(where)}</div>
     <div class="url" style="font-size:22px;margin-top:10px">${url}</div>
   </div>`;
 }
@@ -94,11 +94,12 @@ function lineup(w, h, cols, ph, top) {
   return `<div class="card" style="width:${w}px;height:${h}px;padding:${top}px 80px 76px">
     <div class="kicker" style="font-size:22px">Liberland · ${esc(event.city)} · ${d.getUTCFullYear()}</div>
     <div class="name" style="font-size:${h > 1500 ? 92 : 78}px;margin-top:18px">Grand Christmas Gala</div>
-    <div class="kicker" style="font-size:24px;margin-top:18px;letter-spacing:.45em;color:#f0d79c">The speakers</div>
-    <div style="margin-top:${h > 1500 ? 70 : 44}px;display:flex;flex-wrap:wrap;justify-content:center;row-gap:${h > 1500 ? 48 : 34}px">${cells}</div>
+    <div class="talk" style="font-size:${h > 1500 ? 44 : 38}px;margin-top:14px">How will AI change the face of state?</div>
+    <div class="kicker" style="font-size:22px;margin-top:18px;letter-spacing:.45em;color:#d8b36a">The speakers</div>
+    <div style="margin-top:${h > 1500 ? 54 : 44}px;display:flex;flex-wrap:wrap;justify-content:center;row-gap:${h > 1500 ? 36 : 34}px">${cells}</div>
     <div style="flex:1"></div>
     ${ornament}
-    <div class="foot" style="font-size:19px;margin-top:16px">${esc(when)} · ${esc(where)}</div>
+    <div class="foot" style="font-size:19px;margin-top:16px">${esc(when)} · ${esc(event.date.startTime ?? '')} · ${esc(where)}</div>
     <div class="url" style="font-size:22px;margin-top:10px">${url}</div>
   </div>`;
 }
@@ -118,6 +119,6 @@ async function shoot(name, html, w, h) {
 }
 for (const [i, p] of speakers.entries()) await shoot(`${String(i + 1).padStart(2, '0')}-${slug(p.name)}`, speakerCard(p), 1080, 1080);
 await shoot('lineup', lineup(1080, 1350, 4, 160, 80), 1080, 1350);
-await shoot('lineup-story', lineup(1080, 1920, 3, 210, 150), 1080, 1920);
+await shoot('lineup-story', lineup(1080, 1920, 3, 190, 110), 1080, 1920);
 await browser.close();
 rmSync(tmp, { recursive: true, force: true });

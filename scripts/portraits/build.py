@@ -63,7 +63,7 @@ PORTRAITS = {
     "martin-groch": {
         "raw": "martin-groch.raw.jpg",
         "url": None,
-        "box": (0, 400, 924),
+        "box": (0, 440, 924),
     },
     "karel-janecek": {
         "raw": "karel-janecek.raw.png",

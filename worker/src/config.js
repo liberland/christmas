@@ -1,8 +1,9 @@
 /**
- * Seating for the Grand Christmas Gala: 6 rows × 8 chairs. Row A faces the stage and is VIP.
+ * Seating for the Grand Christmas Gala: 6 rows × 8 chairs. Row A faces the stage (speakers);
+ * row B is VIP. `vipRows` lists the VIP row letters.
  * Change the layout here only before any seat is sold.
  */
-export const LAYOUT = { rows: 6, cols: 8, vipRows: 1, aisleAfter: 4 };
+export const LAYOUT = { rows: 6, cols: 8, vipRows: ['B'], aisleAfter: 4 };
 
 /** How long a reservation is held before it lapses (unless paid). */
 export const HOLD_MS = 24 * 60 * 60 * 1000;

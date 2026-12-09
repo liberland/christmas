@@ -3,7 +3,8 @@
 A small Cloudflare Worker behind the seat plan on the ticket card.
 It runs at **https://christmas-seating.justice-552.workers.dev**.
 
-- 6 rows × 8 chairs (48). Row A, facing the stage, is VIP ($200).
+- 6 rows × 8 chairs (48). Row A, facing the stage, is for the speakers (seated by the organisers);
+  row B is VIP ($200).
 - Everyone can see which chairs are free, reserved or sold.
 - Picking a chair and then a ticket **reserves** the chair for 24 hours. The buttons change to
   **Pay** and **Give up reservation**.
@@ -26,7 +27,7 @@ and when it lapses. When the matching payment shows up in Stripe, press **Confir
 
 ## VIP chairs
 
-The front row is on sale only once a payment link for the VIP ticket ($200) exists. Put it in
+The VIP row (B) is on sale only once a payment link for the VIP ticket ($200) exists. Put it in
 `VIP_PAYMENT_URL` in `wrangler.toml` and deploy again. Until then, VIP chairs are shown as
 "on sale soon".
 

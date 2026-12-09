@@ -158,3 +158,31 @@ test('CORS: unknown origins get no allow-origin header', async () => {
   assert.equal(r.headers.get('access-control-allow-origin'), null);
   assert.equal((await call('OPTIONS', '/holds')).status, 204);
 });
+
+test('ticket bought without a seat: a random free non-VIP seat is reserved, marked auto, Pay recorded', async () => {
+  const call = api(store());
+  const h = await call('POST', '/holds', { body: { ticket: 'general', auto: true } });
+  assert.equal(h.status, 201);
+  assert.equal(h.data.auto, true);
+  assert.equal(h.data.ticket, 'general');
+  assert.match(h.data.seat, /^[B-F][1-8]$/, 'never the VIP front row');
+  const row = (await call('GET', '/admin/data', { headers: AUTH })).data.holds[0];
+  assert.deepEqual([row.auto, row.payClicks, row.status], [true, 1, 'held']);
+  assert.equal((await call('POST', '/holds', { body: { ticket: 'vip', auto: true } })).data.error, 'not_vip_seat');
+});
+
+test('auto seats are random among the free ones and stop when none is left', async () => {
+  let i = 0;
+  const seq = [0.99, 0, 0.5];
+  const call = api(store(), { ...env, RANDOM: () => seq[i++ % seq.length] });
+  assert.equal((await call('POST', '/holds', { body: { ticket: 'citizen', auto: true } })).data.seat, 'F8');
+  assert.equal((await call('POST', '/holds', { body: { ticket: 'citizen', auto: true }, ip: '2.2.2.2' })).data.seat, 'B1');
+  // fill every remaining non-VIP seat
+  let n = 0;
+  for (const r of ['B', 'C', 'D', 'E', 'F']) for (let c = 1; c <= 8; c++) {
+    const res = await call('POST', '/holds', { body: { seat: r + c, ticket: 'general' }, ip: `ip-${n++}` });
+    assert.ok(res.status === 201 || res.data.error === 'seat_taken');
+  }
+  const none = await call('POST', '/holds', { body: { ticket: 'general', auto: true }, ip: 'last' });
+  assert.deepEqual([none.status, none.data.error], [409, 'no_free_seat']);
+});

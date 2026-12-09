@@ -381,6 +381,26 @@ try {
       await q.locator('.seatmap').waitFor();
       check(/seat--sold/.test((await q.locator('.seatmap button[aria-label^="Seat C5,"]').getAttribute('class')) ?? ''), 'others see the paid chair as sold');
 
+      // bought without choosing a seat: Stripe opens as always, a random free seat is reserved behind the scenes
+      {
+        const c2 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+        await c2.route('https://seating.test/**', serve('10.0.0.9'));
+        await c2.route('https://buy.stripe.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: 'stripe checkout (stub)' }));
+        const a = await c2.newPage();
+        await a.goto(devUrl, { waitUntil: 'networkidle' });
+        await a.locator('.seatmap').waitFor();
+        const [pop] = await Promise.all([a.waitForEvent('popup'), a.locator('#register .ticket-options a', { hasText: 'E-Resident' }).click()]);
+        check(pop.url() === 'https://buy.stripe.com/eVq28qePQ5hF5Vk2WQa3u0c', `no seat chosen: the E-Resident link opens unchanged (${pop.url()})`);
+        await pop.close();
+        await a.locator('.seat-hold').waitFor();
+        const txt = (await a.locator('.seat-hold').textContent()) ?? '';
+        const seatId = (txt.match(/seat ([B-F][1-8])/) || [])[1];
+        check(!!seatId, `a random non-VIP seat is reserved for them (${txt.trim().slice(0, 60)})`);
+        const rec = (await admin('/admin/data')).holds.find((h) => h.seat === seatId && h.status === 'held');
+        check(rec?.auto === true && rec?.ticket === 'eresident', 'admin sees it as auto-assigned, with the ticket chosen');
+        await c2.close();
+      }
+
       // VIP chair: its own ticket
       await q.locator('.seatmap button[aria-label^="Seat A1,"]').click();
       const vipBtns = await q.locator('#register .ticket-options button').allTextContents();

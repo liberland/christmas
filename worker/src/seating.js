@@ -63,12 +63,27 @@ export function payUrl(h, T) {
 
 /** What the person holding a reservation sees about it. */
 export function holdView(id, h, T) {
-  return { holdId: id, seat: h.seat, ticket: h.ticket, status: h.status, expiresAt: h.expiresAt, payUrl: payUrl(h, T) };
+  return { holdId: id, seat: h.seat, ticket: h.ticket, status: h.status, expiresAt: h.expiresAt, payUrl: payUrl(h, T), auto: !!h.auto };
 }
 
 const fail = (status, error) => ({ status, error });
 
-export function hold(st, { seat, ticket, ipHash, holdId }, L, T, now, holdMs, maxPerIp) {
+/** A random free chair outside the VIP rows, or null when none is left. `rand` returns [0, 1). */
+export function randomFreeSeat(st, L, rand = Math.random) {
+  const free = seatIds(L).filter((id) => !isVip(id, L) && !st.seats[id]);
+  return free.length ? free[Math.floor(rand() * free.length)] : null;
+}
+
+/**
+ * Reserve a chair. With `auto`, the person bought a ticket without choosing a chair: a random
+ * free one (not VIP) is reserved for them, and the "Pay" click is recorded at once.
+ */
+export function hold(st, { seat, ticket, ipHash, holdId, auto = false }, L, T, now, holdMs, maxPerIp, rand) {
+  if (auto) {
+    if (ticket === 'vip') return fail(400, 'not_vip_seat');
+    seat = randomFreeSeat(st, L, rand);
+    if (!seat) return fail(409, 'no_free_seat');
+  }
   if (!validSeat(seat, L)) return fail(400, 'invalid_seat');
   if (!T[ticket]) return fail(400, 'invalid_ticket');
   const vip = isVip(seat, L);
@@ -78,7 +93,8 @@ export function hold(st, { seat, ticket, ipHash, holdId }, L, T, now, holdMs, ma
   if (st.seats[seat]) return fail(409, 'seat_taken');
   const active = Object.values(st.holds).filter((h) => h.status === 'held' && h.ipHash === ipHash).length;
   if (active >= maxPerIp) return fail(429, 'too_many_holds');
-  const h = { seat, ticket, ipHash, createdAt: now, expiresAt: now + holdMs, status: 'held', payClicks: 0 };
+  const h = { seat, ticket, ipHash, createdAt: now, expiresAt: now + holdMs, status: 'held', payClicks: auto ? 1 : 0, auto };
+  if (auto) h.payClickedAt = now;
   st.holds[holdId] = h;
   st.seats[seat] = { holdId, status: 'held' };
   return { status: 201, hold: holdView(holdId, h, T) };
@@ -138,6 +154,7 @@ export function adminView(st, L, T) {
       holdId: id,
       seat: h.seat,
       vip: isVip(h.seat, L),
+      auto: !!h.auto,
       ticket: h.ticket,
       price: T[h.ticket]?.price ?? null,
       status: h.status,

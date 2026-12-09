@@ -44,7 +44,14 @@ export function sweep(st, now) {
 
 /** What everyone may see: which seats are free, held or sold. No personal data. */
 export function publicView(st, L, T, holdMs) {
-  const seats = seatIds(L).map((id) => ({ id, vip: isVip(id, L), state: st.seats[id]?.status ?? 'free' }));
+  const seats = seatIds(L).map((id) => {
+    const taken = st.seats[id];
+    const h = taken && st.holds[taken.holdId];
+    const seat = { id, vip: isVip(id, L), state: taken?.status ?? 'free' };
+    if (h?.name) seat.name = h.name; // only names the guest (or an organiser) chose to show
+    if (h?.ticket === 'speaker') seat.speaker = true;
+    return seat;
+  });
   const held = seats.filter((s) => s.state === 'held').length;
   const sold = seats.filter((s) => s.state === 'sold').length;
   return {
@@ -63,10 +70,17 @@ export function payUrl(h, T) {
 
 /** What the person holding a reservation sees about it. */
 export function holdView(id, h, T) {
-  return { holdId: id, seat: h.seat, ticket: h.ticket, status: h.status, expiresAt: h.expiresAt, payUrl: payUrl(h, T), auto: !!h.auto };
+  return { holdId: id, seat: h.seat, ticket: h.ticket, status: h.status, expiresAt: h.expiresAt, payUrl: payUrl(h, T), auto: !!h.auto, name: h.name ?? null };
 }
 
 const fail = (status, error) => ({ status, error });
+
+/** A name shown on the public seat plan: optional, plain text, at most 40 characters. */
+export function cleanName(v) {
+  if (typeof v !== 'string') return null;
+  const t = v.replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  return t || null;
+}
 
 /** A random free chair outside the VIP rows, or null when none is left. `rand` returns [0, 1). */
 export function randomFreeSeat(st, L, rand = Math.random) {
@@ -78,7 +92,7 @@ export function randomFreeSeat(st, L, rand = Math.random) {
  * Reserve a chair. With `auto`, the person bought a ticket without choosing a chair: a random
  * free one (not VIP) is reserved for them, and the "Pay" click is recorded at once.
  */
-export function hold(st, { seat, ticket, ipHash, holdId, auto = false }, L, T, now, holdMs, maxPerIp, rand) {
+export function hold(st, { seat, ticket, ipHash, holdId, auto = false, name = null }, L, T, now, holdMs, maxPerIp, rand) {
   if (auto) {
     if (ticket === 'vip') return fail(400, 'not_vip_seat');
     seat = randomFreeSeat(st, L, rand);
@@ -93,7 +107,7 @@ export function hold(st, { seat, ticket, ipHash, holdId, auto = false }, L, T, n
   if (st.seats[seat]) return fail(409, 'seat_taken');
   const active = Object.values(st.holds).filter((h) => h.status === 'held' && h.ipHash === ipHash).length;
   if (active >= maxPerIp) return fail(429, 'too_many_holds');
-  const h = { seat, ticket, ipHash, createdAt: now, expiresAt: now + holdMs, status: 'held', payClicks: auto ? 1 : 0, auto };
+  const h = { seat, ticket, ipHash, createdAt: now, expiresAt: now + holdMs, status: 'held', payClicks: auto ? 1 : 0, auto, name: cleanName(name) };
   if (auto) h.payClickedAt = now;
   st.holds[holdId] = h;
   st.seats[seat] = { holdId, status: 'held' };
@@ -135,6 +149,18 @@ export function adminConfirm(st, seat, holdId, now) {
   return { status: 200 };
 }
 
+/** An organiser gives a free seat to someone by name (e.g. a speaker): sold at once, never lapses. */
+export function adminAssign(st, { seat, name, ticket = 'speaker', holdId }, L, now) {
+  if (!validSeat(seat, L)) return fail(400, 'invalid_seat');
+  const n = cleanName(name);
+  if (!n) return fail(400, 'name_required');
+  if (!['speaker', 'guest'].includes(ticket)) return fail(400, 'invalid_ticket');
+  if (st.seats[seat]) return fail(409, 'seat_taken');
+  st.holds[holdId] = { seat, ticket, name: n, createdAt: now, expiresAt: now, status: 'sold', payClicks: 0, assigned: true, confirmedAt: now };
+  st.seats[seat] = { holdId, status: 'sold' };
+  return { status: 200 };
+}
+
 /** Free a seat by hand (organisers only), e.g. after a refund. */
 export function adminRelease(st, seat, now) {
   const owner = st.seats[seat];
@@ -155,6 +181,8 @@ export function adminView(st, L, T) {
       seat: h.seat,
       vip: isVip(h.seat, L),
       auto: !!h.auto,
+      assigned: !!h.assigned,
+      name: h.name ?? null,
       ticket: h.ticket,
       price: T[h.ticket]?.price ?? null,
       status: h.status,

@@ -10,6 +10,7 @@
  *   GET    /admin               organisers' page (in the browser)
  *   GET    /admin/data          organisers (Bearer ADMIN_TOKEN): every hold, ticket chosen, Pay clicks
  *   POST   /admin/confirm       organisers: { seat } → payment seen, seat sold
+ *   POST   /admin/assign        organisers: { seat, name, ticket?: 'speaker' | 'guest' } → give a free seat to someone
  *   POST   /admin/release       organisers: { seat } → free it
  *
  * `storage` is anything with async get(key) / put(key, value): the Durable Object's storage
@@ -85,7 +86,7 @@ export async function handle(request, env, storage, now = Date.now()) {
     const holdId = crypto.randomUUID();
     const st = await load(storage);
     S.sweep(st, now);
-    const r = S.hold(st, { seat: body.seat, ticket: body.ticket, ipHash, holdId, auto: body.auto === true }, LAYOUT, T, now, HOLD_MS, MAX_HOLDS_PER_IP, env.RANDOM);
+    const r = S.hold(st, { seat: body.seat, ticket: body.ticket, ipHash, holdId, auto: body.auto === true, name: body.name }, LAYOUT, T, now, HOLD_MS, MAX_HOLDS_PER_IP, env.RANDOM);
     await storage.put(KEY, st);
     return r.error ? out({ error: r.error }, r.status) : out(r.hold, 201);
   }
@@ -136,6 +137,17 @@ export async function handle(request, env, storage, now = Date.now()) {
     const r = S.adminConfirm(st, body?.seat, body?.holdId, now);
     await storage.put(KEY, st);
     return json(r.error ? { error: r.error } : { confirmed: body.seat }, r.status);
+  }
+
+  if (path === '/admin/assign' && m === 'POST') {
+    if (!isAdmin(request, env)) return json({ error: 'forbidden' }, 403);
+    const body = await readJson(request);
+    const holdId = crypto.randomUUID();
+    const st = await load(storage);
+    S.sweep(st, now);
+    const r = S.adminAssign(st, { seat: body?.seat, name: body?.name, ticket: body?.ticket, holdId }, LAYOUT, now);
+    if (!r.error) await storage.put(KEY, st);
+    return json(r.error ? { error: r.error } : { assigned: body.seat }, r.status);
   }
 
   if (path === '/admin/release' && m === 'POST') {

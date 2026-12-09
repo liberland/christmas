@@ -186,3 +186,29 @@ test('auto seats are random among the free ones and stop when none is left', asy
   const none = await call('POST', '/holds', { body: { ticket: 'general', auto: true }, ip: 'last' });
   assert.deepEqual([none.status, none.data.error], [409, 'no_free_seat']);
 });
+
+test('optional name: shown on the public plan only when the guest gives one; cleaned and capped', async () => {
+  const call = api(store());
+  await call('POST', '/holds', { body: { seat: 'C1', ticket: 'general', name: '  Jana   <b>N.</b>\n ' } });
+  await call('POST', '/holds', { body: { seat: 'C2', ticket: 'general' }, ip: '2.2.2.2' });
+  await call('POST', '/holds', { body: { seat: 'C3', ticket: 'general', name: 'x'.repeat(100) }, ip: '3.3.3.3' });
+  const seats = (await call('GET', '/seats')).data.seats;
+  const by = (id) => seats.find((s) => s.id === id);
+  assert.equal(by('C1').name, 'Jana bN./b');
+  assert.equal('name' in by('C2'), false);
+  assert.equal(by('C3').name.length, 40);
+  assert.equal('name' in by('C4'), false, 'free seats carry no name');
+});
+
+test('organiser assigns seats by name (speakers): sold, public name, never lapses; only free seats', async () => {
+  const call = api(store());
+  const r = await call('POST', '/admin/assign', { body: { seat: 'A1', name: 'Vít Jedlička', ticket: 'speaker' }, headers: AUTH });
+  assert.equal(r.status, 200);
+  const a1 = (await call('GET', '/seats', { now: T0 + 72 * H })).data.seats.find((s) => s.id === 'A1');
+  assert.deepEqual(a1, { id: 'A1', vip: true, state: 'sold', name: 'Vít Jedlička', speaker: true });
+  assert.equal((await call('POST', '/admin/assign', { body: { seat: 'A1', name: 'Someone' }, headers: AUTH })).data.error, 'seat_taken');
+  assert.equal((await call('POST', '/admin/assign', { body: { seat: 'A2', name: '   ' }, headers: AUTH })).data.error, 'name_required');
+  assert.equal((await call('POST', '/admin/assign', { body: { seat: 'A2', name: 'X' } })).status, 403);
+  const row = (await call('GET', '/admin/data', { headers: AUTH })).data.holds[0];
+  assert.deepEqual([row.seat, row.name, row.ticket, row.assigned, row.status], ['A1', 'Vít Jedlička', 'speaker', true, 'sold']);
+});

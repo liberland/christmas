@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { event } from '../data/event';
 import { LANG_TAG, LANG } from '../i18n/lang';
 import { t } from '../i18n/ui';
-import { autoHold, createHold, getHold, getSeats, notePayClick, releaseHold, saveHoldId, savedHoldId, SEATING_API, SeatingError, type Hold, type SeatMap, type TicketKey } from '../lib/seating';
+import { autoHold, createHold, getHold, getSeats, notePayClick, releaseHold, saveHoldId, savedHoldId, SEATING_API, SeatingError, type Hold, type Seat, type SeatMap, type TicketKey } from '../lib/seating';
 
 const s = t.seating;
 
@@ -34,8 +34,16 @@ function errorText(e: unknown) {
   return s.errors[code] ?? s.errors.generic;
 }
 
+/** "Seat A1 · Vít Jedlička (speaker)" / "Seat C2 · Reserved". */
+function who(seat: Seat) {
+  const state = seat.speaker ? s.speaker : s.legend[seat.state];
+  return seat.name ? s.takenBy(seat.id, seat.name, state) : s.seat(seat.id, state);
+}
+
 function SeatPlan({ map, selected, mine, onPick, disabled }: { map: SeatMap; selected: string | null; mine: string | null; onPick: (id: string) => void; disabled: boolean }) {
   const { rows, cols, aisleAfter } = map.layout;
+  const [info, setInfo] = useState<string | null>(null);
+  const infoSeat = map.seats.find((x) => x.id === info && x.state !== 'free');
   const byRow = Array.from({ length: rows }, (_, r) => map.seats.slice(r * cols, r * cols + cols));
   const taken = map.counts.held + map.counts.sold;
   return (
@@ -52,19 +60,36 @@ function SeatPlan({ map, selected, mine, onPick, disabled }: { map: SeatMap; sel
               {row.map((seat, c) => {
                 const isMine = seat.id === mine;
                 const vipClosed = seat.vip && !map.vip.available;
-                const state = isMine ? s.legend.mine : seat.state === 'free' ? (seat.vip ? (vipClosed ? s.vipSoon : s.legend.vip) : s.legend.free) : s.legend[seat.state];
-                const cls = ['seat', `seat--${seat.state}`, seat.vip && 'seat--vip', seat.id === selected && 'is-selected', isMine && 'is-mine'].filter(Boolean).join(' ');
+                const taken = seat.state !== 'free';
+                const state = isMine ? s.legend.mine : !taken ? (seat.vip ? (vipClosed ? s.vipSoon : s.legend.vip) : s.legend.free) : s.legend[seat.state];
+                const label = taken && !isMine ? who(seat) : s.seat(seat.id, state);
+                const cls = ['seat', `seat--${seat.state}`, seat.vip && 'seat--vip', seat.speaker && 'seat--speaker', seat.id === selected && 'is-selected', isMine && 'is-mine'].filter(Boolean).join(' ');
                 return (
                   <span key={seat.id} className="seat-cell" style={{ gridColumn: c < aisleAfter ? c + 2 : c + 3 }}>
-                    <button
-                      type="button"
-                      className={cls}
-                      disabled={disabled || seat.state !== 'free' || vipClosed}
-                      aria-pressed={seat.id === selected}
-                      aria-label={s.seat(seat.id, state)}
-                      title={s.seat(seat.id, state)}
-                      onClick={() => onPick(seat.id)}
-                    />
+                    {taken ? (
+                      // taken seats stay focusable and tappable, so phones can see who has them
+                      <button
+                        type="button"
+                        className={cls}
+                        aria-disabled="true"
+                        aria-label={label}
+                        title={label}
+                        onMouseEnter={() => setInfo(seat.id)}
+                        onFocus={() => setInfo(seat.id)}
+                        onClick={() => setInfo(seat.id)}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        className={cls}
+                        disabled={disabled || vipClosed}
+                        aria-pressed={seat.id === selected}
+                        aria-label={label}
+                        title={label}
+                        onMouseEnter={() => setInfo(null)}
+                        onClick={() => onPick(seat.id)}
+                      />
+                    )}
                   </span>
                 );
               })}
@@ -78,8 +103,12 @@ function SeatPlan({ map, selected, mine, onPick, disabled }: { map: SeatMap; sel
         <li><i className="seat seat--free seat--vip" />{s.legend.vip}{map.vip.available ? ` · ${event.seating.vipLabel.split('—').pop()?.trim()}` : ''}</li>
         <li><i className="seat seat--held" />{s.legend.held}</li>
         <li><i className="seat seat--sold" />{s.legend.sold}</li>
+        {map.seats.some((x) => x.speaker) && (
+          <li><i className="seat seat--sold seat--speaker" />{s.speaker}</li>
+        )}
       </ul>
       <p className="seating-count" aria-live="polite">{s.taken(taken, map.counts.total)}</p>
+      <p className="seat-info" aria-live="polite">{infoSeat ? who(infoSeat) : taken ? s.infoHint : ''}</p>
     </div>
   );
 }
@@ -95,6 +124,7 @@ export function TicketActions() {
   const [hold, setHold] = useState<Hold | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [name, setName] = useState('');
 
   const refresh = useCallback(async () => {
     try {
@@ -155,7 +185,7 @@ export function TicketActions() {
     setBusy(true);
     setMessage(null);
     try {
-      const h = await createHold(selected, ticket);
+      const h = await createHold(selected, ticket, name);
       saveHoldId(h.holdId);
       setHold(h);
       setSelected(null);
@@ -250,6 +280,11 @@ export function TicketActions() {
               {s.clear}
             </button>
           </p>
+          <label className="seat-name">
+            <span>{s.nameLabel}</span>
+            <input type="text" value={name} maxLength={40} autoComplete="name" placeholder={s.namePlaceholder} onChange={(e) => setName(e.target.value)} />
+            <small>{s.nameHint}</small>
+          </label>
           <div className="ticket-options">
             {selectedSeat.vip ? (
               <button type="button" className="btn btn-gold" disabled={busy} onClick={() => reserve('vip')}>

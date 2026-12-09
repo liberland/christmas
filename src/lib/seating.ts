@@ -10,6 +10,9 @@ export interface Seat {
   id: string;
   vip: boolean;
   state: SeatState;
+  /** Shown publicly: the name a guest chose to show, or an organiser gave (speakers). */
+  name?: string;
+  speaker?: boolean;
 }
 export interface SeatMap {
   layout: { rows: number; cols: number; vipRows: number; aisleAfter: number };
@@ -51,7 +54,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export const getSeats = () => call<SeatMap>('GET', '/seats');
-export const createHold = (seat: string, ticket: TicketKey) => call<Hold>('POST', '/holds', { seat, ticket });
+export const createHold = (seat: string, ticket: TicketKey, name?: string) => call<Hold>('POST', '/holds', { seat, ticket, name: name?.trim() || undefined });
 /** Ticket bought without choosing a seat: the service reserves a random free one (not VIP). */
 export const autoHold = (ticket: TicketKey) => call<Hold>('POST', '/holds', { ticket, auto: true });
 export const getHold = (id: string) => call<Hold>('GET', `/holds/${encodeURIComponent(id)}`);

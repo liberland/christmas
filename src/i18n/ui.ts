@@ -136,6 +136,12 @@ const en = {
     legend: { free: 'Free', vip: 'VIP · front row', held: 'Reserved', sold: 'Sold', mine: 'Yours' },
     taken: (taken: number, total: number) => `${taken} of ${total} seats taken`,
     seat: (id: string, state: string) => `Seat ${id}, ${state}`,
+    takenBy: (id: string, name: string, state: string) => `Seat ${id} · ${name} · ${state}`,
+    speaker: 'Speaker',
+    infoHint: 'Point at or tap a taken seat to see who has it.',
+    nameLabel: 'Your name on the seat plan (optional)',
+    namePlaceholder: 'e.g. Jana N.',
+    nameHint: 'Shown publicly to anyone who points at your seat. Leave it empty to show just “Reserved”.',
     vipSoon: 'VIP seats go on sale soon',
     selected: (id: string) => `Seat ${id} selected. Choose your ticket to hold it.`,
     selectedVip: (id: string) => `VIP seat ${id} selected. Front-row seats have their own ticket.`,
@@ -160,7 +166,7 @@ const en = {
       generic: 'Something went wrong. Please try again.',
     } as Record<string, string>,
     privacy:
-      'A seat reservation is tied to a random code kept in this browser. The seating service stores the seat, the ticket you chose and when you clicked “Pay”, plus, while the hold lasts, a one-way hash of your IP address so no one can hold many seats. It is not connected to Stripe.',
+      'A seat reservation is tied to a random code kept in this browser. The seating service stores the seat, the ticket you chose, when you clicked “Pay” and, only if you give one, the name shown publicly on the plan; while the hold lasts, also a one-way hash of your IP address so no one can hold many seats. It is not connected to Stripe.',
   },
   finale: {
     viewProgramme: 'View Programme',
@@ -323,6 +329,12 @@ const zh: typeof en = {
     legend: { free: '空位', vip: 'VIP · 第一排', held: '已预留', sold: '已售', mine: '您的座位' },
     taken: (taken: number, total: number) => `${total} 个座位中已占 ${taken} 个`,
     seat: (id: string, state: string) => `座位 ${id}，${state}`,
+    takenBy: (id: string, name: string, state: string) => `座位 ${id} · ${name} · ${state}`,
+    speaker: '演讲嘉宾',
+    infoHint: '将鼠标指向或轻点已占座位，即可查看是谁。',
+    nameLabel: '座位图上显示的姓名（可选）',
+    namePlaceholder: '例如：Jana N.',
+    nameHint: '任何人指向您的座位时都可公开看到。留空则只显示“已预留”。',
     vipSoon: 'VIP 座位即将开售',
     selected: (id: string) => `已选座位 ${id}。请选择门票以保留该座位。`,
     selectedVip: (id: string) => `已选 VIP 座位 ${id}。第一排座位使用单独的门票。`,
@@ -347,7 +359,7 @@ const zh: typeof en = {
       generic: '出现问题，请重试。',
     } as Record<string, string>,
     privacy:
-      '座位预留与保存在此浏览器中的随机代码相关联。座位服务会保存座位、您选择的门票以及您点击“付款”的时间；保留期间还会保存您 IP 地址的单向哈希值，以防一人占用多个座位。该服务与 Stripe 无任何连接。',
+      '座位预留与保存在此浏览器中的随机代码相关联。座位服务会保存座位、您选择的门票、您点击“付款”的时间，以及（仅在您填写时）在座位图上公开显示的姓名；保留期间还会保存您 IP 地址的单向哈希值，以防一人占用多个座位。该服务与 Stripe 无任何连接。',
   },
   finale: {
     viewProgramme: '查看日程',

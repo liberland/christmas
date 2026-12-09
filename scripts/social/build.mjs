@@ -62,45 +62,47 @@ const img = (p) => (p.portrait ? `<img src="${pathToFileURL(resolve(root, 'publi
 const slug = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const ornament = `<div class="rule"><i></i><b>✦</b><i></i></div>`;
 
+// Sizes are chosen to stay legible on a phone, where a 1080 px card shows at about a third of its size.
+const footer = `${ornament}
+    <div class="foot" style="font-size:28px;margin-top:16px">${esc(when)} · ${esc(event.date.startTime ?? '')}</div>
+    <div class="foot" style="font-size:28px;margin-top:6px">${esc(where)}</div>
+    <div class="url" style="font-size:34px;margin-top:10px">${url}</div>`;
+
 function speakerCard(p) {
   const tag = p.talk?.keynote ? 'Keynote speaker' : 'Speaker';
   const title = p.talk?.title;
-  const tsize = !title ? 0 : title.length > 40 ? 44 : 52;
-  const nsize = p.name.length > 16 ? 82 : 96;
-  return `<div class="card" style="width:1080px;height:1080px;padding:84px 90px 76px">
-    <div class="kicker" style="font-size:22px">${esc(event.name.replace(/ 2026$/, ''))}</div>
-    <div class="kicker" style="font-size:18px;color:rgba(250,244,232,.7);margin-top:10px;letter-spacing:.5em">${d.getUTCFullYear()}</div>
-    <div class="photo" style="width:380px;height:380px;margin-top:38px;font-size:60px">${img(p)}</div>
-    <div class="kicker" style="font-size:20px;margin-top:34px;letter-spacing:.42em">${tag}</div>
-    <div class="name" style="font-size:${nsize}px;margin-top:12px">${esc(p.name)}</div>
-    ${p.role ? `<div class="role" style="font-size:25px;margin-top:12px">${esc(p.role)}</div>` : ''}
-    <div style="flex:1;display:flex;align-items:center;justify-content:center;max-width:860px">
-      ${title ? `<div class="talk" style="font-size:${tsize}px">“${esc(title)}”</div>` : `<div class="tba" style="font-size:20px">Topic to be announced</div>`}
+  const tsize = !title ? 0 : title.length > 40 ? 50 : 62;
+  const nsize = p.name.length > 15 ? 90 : 106;
+  return `<div class="card" style="width:1080px;height:1080px;padding:72px 80px 66px">
+    <div class="kicker" style="font-size:28px;letter-spacing:.2em">Grand Christmas Gala ${d.getUTCFullYear()}</div>
+    <div class="photo" style="width:320px;height:320px;margin-top:30px;font-size:52px">${img(p)}</div>
+    <div class="kicker" style="font-size:28px;margin-top:26px;letter-spacing:.3em">${tag}</div>
+    <div class="name" style="font-size:${nsize}px;margin-top:6px">${esc(p.name)}</div>
+    ${p.role ? `<div class="role" style="font-size:34px;margin-top:8px;line-height:1.2">${esc(p.role)}</div>` : ''}
+    <div style="flex:1;display:flex;align-items:center;justify-content:center;max-width:900px">
+      ${title ? `<div class="talk" style="font-size:${tsize}px">“${esc(title)}”</div>` : `<div class="tba" style="font-size:28px">Topic to be announced</div>`}
     </div>
-    ${ornament}
-    <div class="foot" style="font-size:19px;margin-top:16px">${esc(when)} · ${esc(event.date.startTime ?? '')} · ${esc(where)}</div>
-    <div class="url" style="font-size:22px;margin-top:10px">${url}</div>
+    ${footer}
   </div>`;
 }
 
-function lineup(w, h, cols, ph, top) {
+// Names only: talk titles would be too small to read here; each speaker's own card carries the talk.
+function lineup(w, h, cols, ph, nsize, gap, top) {
   const cells = speakers
-    .map((p) => `<div style="display:flex;flex-direction:column;align-items:center;width:${(w - 160) / cols}px">
-      <div class="photo" style="width:${ph}px;height:${ph}px;padding:5px;border-width:1.5px;font-size:${ph / 6.4}px">${img(p)}</div>
-      <div class="name" style="font-size:${ph > 200 ? 36 : 31}px;margin-top:14px">${esc(p.name)}</div>
-      ${p.talk ? `<div class="talk" style="font-size:${ph > 200 ? 22 : 19}px;margin-top:6px;padding:0 8px">${esc(p.talk.title)}</div>` : `<div class="tba" style="font-size:13px;margin-top:8px">Topic TBA</div>`}
+    .map((p) => `<div style="display:flex;flex-direction:column;align-items:center;width:${(w - 120) / cols}px">
+      <div class="photo" style="width:${ph}px;height:${ph}px;padding:5px;border-width:2px;font-size:${ph / 6.4}px">${img(p)}</div>
+      <div class="name" style="font-size:${nsize}px;margin-top:12px;line-height:1.05">${esc(p.name).replace(' ', '<br>')}</div>
     </div>`)
     .join('');
-  return `<div class="card" style="width:${w}px;height:${h}px;padding:${top}px 80px 76px">
-    <div class="kicker" style="font-size:22px">Liberland · ${esc(event.city)} · ${d.getUTCFullYear()}</div>
-    <div class="name" style="font-size:${h > 1500 ? 92 : 78}px;margin-top:18px">Grand Christmas Gala</div>
-    <div class="talk" style="font-size:${h > 1500 ? 44 : 38}px;margin-top:14px">How will AI change the face of state?</div>
-    <div class="kicker" style="font-size:22px;margin-top:18px;letter-spacing:.45em;color:#d8b36a">The speakers</div>
-    <div style="margin-top:${h > 1500 ? 54 : 44}px;display:flex;flex-wrap:wrap;justify-content:center;row-gap:${h > 1500 ? 36 : 34}px">${cells}</div>
+  return `<div class="card" style="width:${w}px;height:${h}px;padding:${top}px 60px 66px">
+    <div class="kicker" style="font-size:28px;letter-spacing:.24em">Liberland · ${esc(event.city)}</div>
+    <div class="name" style="font-size:${h > 1500 ? 100 : 86}px;margin-top:10px">Grand Christmas Gala</div>
+    <div class="talk" style="font-size:${h > 1500 ? 52 : 44}px;margin-top:8px">How will AI change the face of state?</div>
+    <div class="kicker" style="font-size:28px;margin-top:${h > 1500 ? 22 : 14}px;letter-spacing:.3em;color:#d8b36a">The speakers</div>
     <div style="flex:1"></div>
-    ${ornament}
-    <div class="foot" style="font-size:19px;margin-top:16px">${esc(when)} · ${esc(event.date.startTime ?? '')} · ${esc(where)}</div>
-    <div class="url" style="font-size:22px;margin-top:10px">${url}</div>
+    <div style="display:flex;flex-wrap:wrap;justify-content:center;row-gap:${gap}px">${cells}</div>
+    <div style="flex:1"></div>
+    ${footer}
   </div>`;
 }
 
@@ -112,13 +114,14 @@ async function shoot(name, html, w, h) {
   await page.setViewportSize({ width: w, height: h });
   await page.goto(pathToFileURL(file).href);
   await page.evaluate(() => document.fonts.ready);
-  const overflow = await page.evaluate(() => document.body.scrollHeight - innerHeight);
+  // The last line must clear the inner gold frame (42 px in from the edge).
+  const overflow = await page.evaluate(() => document.querySelector('.url').getBoundingClientRect().bottom - (innerHeight - 50));
   if (overflow > 0) console.warn(`  ! ${name} overflows by ${overflow}px`);
   await page.screenshot({ path: resolve(out, name + '.jpg'), type: 'jpeg', quality: 92, clip: { x: 0, y: 0, width: w, height: h } });
   console.log('wrote', name);
 }
 for (const [i, p] of speakers.entries()) await shoot(`${String(i + 1).padStart(2, '0')}-${slug(p.name)}`, speakerCard(p), 1080, 1080);
-await shoot('lineup', lineup(1080, 1350, 4, 160, 80), 1080, 1350);
-await shoot('lineup-story', lineup(1080, 1920, 3, 190, 110), 1080, 1920);
+await shoot('lineup', lineup(1080, 1350, 5, 180, 42, 44, 80), 1080, 1350);
+await shoot('lineup-story', lineup(1080, 1920, 4, 220, 52, 56, 130), 1080, 1920);
 await browser.close();
 rmSync(tmp, { recursive: true, force: true });

@@ -14,6 +14,7 @@
     "dev:reference": "VITE_REFERENCE_IMAGES=1 vite",
     "build:reference": "VITE_REFERENCE_IMAGES=1 npm run build",
     "preview": "vite preview",
+    "social": "node scripts/social/build.mjs",
     "test": "node --test worker/test/*.test.mjs && node tests/site.test.mjs"
   },
   "dependencies": {

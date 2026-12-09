@@ -344,8 +344,8 @@ const base = {
         initials: 'KJ',
         credit: 'Karel Janeček — portrait supplied to the organisers (cropped, colour-graded)',
         talk: {
-          title: 'D21 and AI',
-          text: 'On the D21 voting method and artificial intelligence.',
+          title: 'AIM 271',
+          text: 'Karel Janeček presents AIM 271.',
         },
       },
       {

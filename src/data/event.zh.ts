@@ -113,7 +113,7 @@ export const zh = {
       },
       {
         role: '捷克数学家 · 公民与政治活动家',
-        talk: { title: 'D21 与人工智能', text: '关于 D21 投票方法与人工智能。' },
+        talk: { title: 'AIM 271', text: '介绍 AIM 271。' },
       },
       {
         role: '捷克风险投资人',

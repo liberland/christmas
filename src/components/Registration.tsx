@@ -3,10 +3,11 @@ import { t } from '../i18n/ui';
 import { externalLinkProps, formatPrice, rsvpMailto } from '../lib/event-helpers';
 import { NewTab } from './Arrow';
 import { Star } from './Ornaments';
+import { seatingActive, TicketActions } from './Seating';
 
 /**
  * Tickets & registration card. Deliberately has no form: no personal data is
- * collected on this site. Registration runs by e-mail (`registration.email`,
+ * collected on this site (the optional seat plan keeps only a random hold code, see Seating.tsx). Registration runs by e-mail (`registration.email`,
  * a pre-filled message) or on an authorised page (`registration.url`).
  */
 export function Registration() {
@@ -14,7 +15,7 @@ export function Registration() {
   const mailto = rsvpMailto();
   const open = r.status === 'open' && (r.ticketLinks.length > 0 || !!mailto || !!r.url);
   return (
-    <aside className="reg-card reveal" id="register" aria-labelledby="reg-title">
+    <aside className={`reg-card reveal${seatingActive() ? ' reg-card--seating' : ''}`} id="register" aria-labelledby="reg-title">
       <p className="eyebrow">{t.registration.eyebrow}</p>
       {open ? (
         <>
@@ -29,15 +30,7 @@ export function Registration() {
             ))}
           </ul>
           <p>{r.instructions}</p>
-          {r.ticketLinks.length > 0 && (
-            <div className="ticket-options">
-              {r.ticketLinks.map((tl) => (
-                <a key={tl.url} href={tl.url} target="_blank" rel="noopener noreferrer" className="btn btn-gold">
-                  {tl.label}
-                </a>
-              ))}
-            </div>
-          )}
+          <TicketActions />
           {mailto ? (
             <p className="reg-address">
               {t.registration.questions} <a href={mailto}>{r.email}</a>
@@ -51,6 +44,7 @@ export function Registration() {
           <p className="reg-fine">
             <Star /> {t.registration.fine}
           </p>
+          {seatingActive() && <p className="reg-fine reg-fine--small">{t.seating.privacy}</p>}
         </>
       ) : r.status === 'closed' ? (
         <>

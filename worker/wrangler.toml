@@ -1,0 +1,22 @@
+name = "christmas-seating"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+[[durable_objects.bindings]]
+name = "SEATING"
+class_name = "Seating"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Seating"]
+
+[vars]
+# Pages that may call the API from the browser.
+ALLOWED_ORIGINS = "https://christmas.ll.land,https://liberlandlimited.com"
+# Stripe Payment Link for the VIP seat ($200). Empty = VIP seats shown, not yet on sale.
+VIP_PAYMENT_URL = ""
+
+# Secrets (set with `npx wrangler secret put NAME`, never here):
+#   STRIPE_WEBHOOK_SECRET  whsec_… from the Stripe webhook endpoint
+#   ADMIN_TOKEN            long random string for GET /admin
+#   IP_SALT                random string, makes the stored IP hashes unguessable

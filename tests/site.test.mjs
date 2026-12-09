@@ -6,7 +6,9 @@
 //   npm test -- --shots      → also writes full-page screenshots to tests/screenshots/
 import { createRequire } from 'node:module';
 import { mkdir, access } from 'node:fs/promises';
-import { preview } from 'vite';
+import { preview, createServer } from 'vite';
+import { handle as seatingApi } from '../worker/src/api.js';
+import { signStripePayload } from '../worker/src/stripe.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -278,6 +280,110 @@ try {
     await p.waitForURL(/\/zh\/$/);
     check(new URL(p.url()).pathname.endsWith('/zh/'), '中文 switch opens the Chinese page');
     await ctx.close();
+  }
+
+
+  /* ---------- seat reservations: the page against the real seating service (worker/) ---------- */
+  {
+    check((await page.locator('.seatmap').count()) === 0 && (await page.locator('#register .ticket-options a').count()) === 3, 'without a seating service: no seat plan, plain Stripe buttons');
+
+    process.env.VITE_SEATING_API = 'https://seating.test';
+    process.env.NODE_ENV = 'development'; // preview() above switched this process to production
+    const dev = await createServer({ server: { port: 4180, strictPort: true }, logLevel: 'silent' });
+    await dev.listen();
+    const devUrl = 'http://localhost:4180/christmas/';
+    const seatEnv = { ALLOWED_ORIGINS: 'http://localhost:4180', STRIPE_WEBHOOK_SECRET: 'whsec_test', VIP_PAYMENT_URL: 'https://buy.stripe.com/test_vip' };
+    const mem = new Map();
+    const storage = { get: async (k) => structuredClone(mem.get(k)), put: async (k, v) => void mem.set(k, structuredClone(v)) };
+    const serve = (ip) => async (route) => {
+      const r = route.request();
+      const req = new Request(r.url(), { method: r.method(), headers: { ...r.headers(), 'cf-connecting-ip': ip }, body: r.postData() ?? undefined });
+      const res = await seatingApi(req, seatEnv, storage);
+      await route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: await res.text() });
+    };
+    try {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      await ctx.route('https://seating.test/**', serve('10.0.0.1'));
+      const p = await ctx.newPage();
+      const seatErrors = [];
+      p.on('pageerror', (e) => seatErrors.push(`${p.url()}: ${e.message.slice(0, 300)}`));
+      await p.goto(devUrl, { waitUntil: 'networkidle' });
+      await p.locator('.seatmap').waitFor();
+      check((await p.locator('.seatmap button.seat').count()) === 48, 'seat plan has 6 × 8 = 48 chairs');
+      check((await p.locator('.seatmap button.seat--vip').count()) === 8, 'front row (8 chairs) is VIP');
+      check(/0 of 48 seats taken/.test(await p.locator('.seating-count').textContent()), 'occupancy is shown');
+
+      const seat = (id) => p.locator(`.seatmap button[aria-label^="Seat ${id},"]`);
+      await seat('C4').click();
+      await p.locator('#register .ticket-options button', { hasText: 'General Admission' }).click();
+      await p.locator('.seat-hold').waitFor();
+      check(/Seat C4 is held for you/.test(await p.locator('.seat-hold').textContent()), 'choosing a ticket holds the seat');
+      const pay = p.locator('#register .ticket-options a', { hasText: 'Pay' });
+      const payHref = (await pay.getAttribute('href')) ?? '';
+      check(/^https:\/\/buy\.stripe\.com\/14A28q5fgdOb0B07d6a3u0a\?client_reference_id=[0-9a-f-]{36}$/.test(payHref), `held seat offers "Pay" with the General link + hold id (${payHref})`);
+      check((await p.locator('#register .ticket-options button', { hasText: 'Give up reservation' }).count()) === 1, 'held seat offers "Give up reservation"');
+      check(/1 of 48 seats taken/.test(await p.locator('.seating-count').textContent()), 'held seat counts as taken');
+
+      // someone else sees the chair as reserved
+      const other = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      await other.route('https://seating.test/**', serve('10.0.0.2'));
+      const q = await other.newPage();
+      await q.goto(devUrl, { waitUntil: 'networkidle' });
+      await q.locator('.seatmap').waitFor();
+      const c4 = q.locator('.seatmap button[aria-label^="Seat C4,"]');
+      check((await c4.isDisabled()) && /seat--held/.test((await c4.getAttribute('class')) ?? ''), 'other visitors see the held chair as reserved');
+
+      await p.locator('#register .ticket-options button', { hasText: 'Give up reservation' }).click();
+      await p.locator('.seat-hold').waitFor({ state: 'detached' });
+      check(!(await seat('C4').isDisabled()) && (await p.locator('#register .ticket-options a').count()) === 3, 'giving up frees the chair and restores the ticket buttons');
+
+      // hold → Stripe pays → the page confirms by itself
+      await seat('C5').click();
+      await p.locator('#register .ticket-options button', { hasText: 'Citizen Ticket' }).click();
+      await p.locator('.seat-hold').waitFor();
+      const holdId = await p.evaluate(() => localStorage.getItem('gala-seat-hold'));
+      const payload = JSON.stringify({ type: 'checkout.session.completed', data: { object: { id: 'cs_test', client_reference_id: holdId, amount_total: 0, currency: 'usd', payment_status: 'no_payment_required' } } });
+      const sig = await signStripePayload(payload, 'whsec_test', Math.floor(Date.now() / 1000));
+      const hook = await seatingApi(new Request('https://seating.test/stripe/webhook', { method: 'POST', body: payload, headers: { 'Stripe-Signature': sig } }), seatEnv, storage);
+      check(hook.status === 200, 'Stripe webhook accepted');
+      await p.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await p.locator('.seat-hold--done').waitFor();
+      check(/Seat C5 is yours/.test(await p.locator('.seat-hold--done').textContent()), 'after payment the seat shows as confirmed');
+      await p.reload({ waitUntil: 'networkidle' });
+      await p.locator('.seat-hold--done').waitFor();
+      check(true, 'confirmation survives a reload');
+      await q.reload({ waitUntil: 'networkidle' });
+      await q.locator('.seatmap').waitFor();
+      check(/seat--sold/.test((await q.locator('.seatmap button[aria-label^="Seat C5,"]').getAttribute('class')) ?? ''), 'others see the paid chair as sold');
+
+      // VIP chair: its own ticket
+      await q.locator('.seatmap button[aria-label^="Seat A1,"]').click();
+      const vipBtns = await q.locator('#register .ticket-options button').allTextContents();
+      check(vipBtns.length === 1 && vipBtns[0].includes('VIP Seat — $200'), `VIP chair offers only the VIP ticket (${vipBtns.join(' | ')})`);
+
+      // no horizontal overflow on a phone
+      const phone = await browser.newContext({ viewport: { width: 320, height: 700 } });
+      await phone.route('https://seating.test/**', serve('10.0.0.3'));
+      const m = await phone.newPage();
+      await m.goto(devUrl, { waitUntil: 'networkidle' });
+      await m.locator('.seatmap').waitFor();
+      const over = await m.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      check(over <= 0, `seat plan fits a 320px phone (overflow ${over}px)`);
+
+      // service down: the plain buttons still sell tickets
+      const down = await browser.newContext();
+      await down.route('https://seating.test/**', (r) => r.abort());
+      const d = await down.newPage();
+      await d.goto(devUrl, { waitUntil: 'networkidle' });
+      check((await d.locator('.seatmap').count()) === 0 && (await d.locator('#register .ticket-options a').count()) === 3, 'seating service down: plain Stripe buttons still shown');
+
+      check(seatErrors.length === 0, `seat flow: no page errors ${seatErrors.join(' | ')}`);
+      if (SHOTS) await p.locator('#register').screenshot({ path: 'tests/screenshots/seating.png' });
+      await Promise.all([ctx, other, phone, down].map((c) => c.close()));
+    } finally {
+      await dev.close();
+      delete process.env.VITE_SEATING_API;
+    }
   }
 
   check(errors.length === 0, `no console errors ${errors.join(' | ')}`);

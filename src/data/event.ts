@@ -440,6 +440,15 @@ const base = {
           text: 'A joint talk on the Ministry of Peace and Love of Liberland.',
         },
       },
+      {
+        name: 'David Kretz',
+        role: '',
+        attendance: 'confirmed',
+        note: null,
+        portrait: 'images/faces/david-kretz.webp',
+        initials: 'DK',
+        credit: 'David Kretz — portrait supplied to the organisers (cropped, colour-graded)',
+      },
     ] as Person[],
     /** Further Liberland personalities (not speaking). A portrait here says nothing about attendance unless `attendance` does. */
     note: 'Personalities shown here are not necessarily attending or speaking. The final programme will confirm who takes part.',

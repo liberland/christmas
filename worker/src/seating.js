@@ -1,0 +1,143 @@
+/**
+ * Seat state, as plain functions over one JSON object (kept in a single Durable Object).
+ *
+ * state = {
+ *   seats: { [seatId]: { holdId, status: 'held' | 'sold' } },     // only occupied seats
+ *   holds: { [holdId]: { seat, ticket, ipHash, createdAt, expiresAt, status, endedAt?, sessionId?, email?, paidAt? } },
+ *   conflicts: [ ... ]                                              // payments that could not take their seat
+ * }
+ * A hold's status is 'held' (unpaid), 'sold', 'released' (given up) or 'expired'.
+ */
+const DAY = 24 * 60 * 60 * 1000;
+
+export function emptyState() {
+  return { seats: {}, holds: {}, conflicts: [] };
+}
+
+export function seatIds(L) {
+  const out = [];
+  for (let r = 0; r < L.rows; r++) for (let c = 1; c <= L.cols; c++) out.push(String.fromCharCode(65 + r) + c);
+  return out;
+}
+
+export const isVip = (id, L) => id.charCodeAt(0) - 65 < L.vipRows;
+export const validSeat = (id, L) => typeof id === 'string' && seatIds(L).includes(id);
+
+/** Lapses holds past their time and forgets old ended ones. Returns true if anything changed. */
+export function sweep(st, now) {
+  let changed = false;
+  for (const [id, h] of Object.entries(st.holds)) {
+    if (h.status === 'held' && h.expiresAt <= now) {
+      h.status = 'expired';
+      h.endedAt = h.expiresAt;
+      if (st.seats[h.seat]?.holdId === id) delete st.seats[h.seat];
+      changed = true;
+    }
+    if ((h.status === 'expired' || h.status === 'released') && now - h.endedAt > 7 * DAY) {
+      delete st.holds[id];
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/** What everyone may see: which seats are free, held or sold. No personal data. */
+export function publicView(st, L, T, holdMs) {
+  const seats = seatIds(L).map((id) => ({ id, vip: isVip(id, L), state: st.seats[id]?.status ?? 'free' }));
+  const held = seats.filter((s) => s.state === 'held').length;
+  const sold = seats.filter((s) => s.state === 'sold').length;
+  return {
+    layout: L,
+    seats,
+    counts: { total: seats.length, held, sold, free: seats.length - held - sold },
+    vip: { available: !!T.vip?.url, price: (T.vip?.amount ?? 0) / 100 },
+    holdHours: holdMs / 3600000,
+  };
+}
+
+export function payUrl(id, h, T) {
+  const base = T[h.ticket]?.url;
+  if (!base || h.status !== 'held') return null;
+  return `${base}${base.includes('?') ? '&' : '?'}client_reference_id=${encodeURIComponent(id)}`;
+}
+
+/** What the person holding a reservation sees about it. */
+export function holdView(id, h, T) {
+  return { holdId: id, seat: h.seat, ticket: h.ticket, status: h.status, expiresAt: h.expiresAt, payUrl: payUrl(id, h, T) };
+}
+
+const fail = (status, error) => ({ status, error });
+
+export function hold(st, { seat, ticket, ipHash, holdId }, L, T, now, holdMs, maxPerIp) {
+  if (!validSeat(seat, L)) return fail(400, 'invalid_seat');
+  if (!T[ticket]) return fail(400, 'invalid_ticket');
+  const vip = isVip(seat, L);
+  if (vip && ticket !== 'vip') return fail(400, 'vip_seat');
+  if (!vip && ticket === 'vip') return fail(400, 'not_vip_seat');
+  if (!T[ticket].url) return fail(409, 'vip_unavailable');
+  if (st.seats[seat]) return fail(409, 'seat_taken');
+  const active = Object.values(st.holds).filter((h) => h.status === 'held' && h.ipHash === ipHash).length;
+  if (active >= maxPerIp) return fail(429, 'too_many_holds');
+  const h = { seat, ticket, ipHash, createdAt: now, expiresAt: now + holdMs, status: 'held' };
+  st.holds[holdId] = h;
+  st.seats[seat] = { holdId, status: 'held' };
+  return { status: 201, hold: holdView(holdId, h, T) };
+}
+
+export function release(st, holdId, now) {
+  const h = st.holds[holdId];
+  if (!h) return fail(404, 'unknown_hold');
+  if (h.status === 'sold') return fail(409, 'already_paid');
+  if (h.status === 'held') {
+    h.status = 'released';
+    h.endedAt = now;
+    if (st.seats[h.seat]?.holdId === holdId) delete st.seats[h.seat];
+  }
+  return { status: 200, hold: h };
+}
+
+/**
+ * A Stripe payment for a hold. Confirms the seat if the amount is right and the seat is
+ * still theirs (or still free, if the hold lapsed meanwhile). Otherwise the payment is
+ * recorded as a conflict for the organisers to resolve by hand.
+ */
+export function confirm(st, { holdId, amount, currency, sessionId, email }, T, expectedCurrency, now) {
+  const h = st.holds[holdId];
+  const conflict = (reason) => {
+    st.conflicts.push({ at: now, reason, holdId, seat: h?.seat ?? null, ticket: h?.ticket ?? null, amount, currency, sessionId, email });
+    return { ok: false, reason };
+  };
+  if (!h) return conflict('unknown_hold');
+  if (h.status === 'sold') return { ok: true, duplicate: true };
+  const t = T[h.ticket];
+  if (currency !== expectedCurrency || !t || amount < t.amount) return conflict('amount_mismatch');
+  const owner = st.seats[h.seat];
+  if (owner && owner.holdId !== holdId) return conflict('seat_lost');
+  st.seats[h.seat] = { holdId, status: 'sold' };
+  Object.assign(h, { status: 'sold', sessionId, email, paidAt: now });
+  return { ok: true };
+}
+
+/** Free a seat by hand (organisers only), e.g. after a refund. */
+export function adminRelease(st, seat, now) {
+  const owner = st.seats[seat];
+  if (!owner) return fail(404, 'seat_free');
+  const h = st.holds[owner.holdId];
+  if (h) Object.assign(h, { status: 'released', endedAt: now });
+  delete st.seats[seat];
+  return { status: 200 };
+}
+
+/** Everything, for the organisers: who holds or bought which seat. */
+export function adminView(st, L) {
+  return {
+    seats: seatIds(L)
+      .filter((id) => st.seats[id])
+      .map((id) => {
+        const { holdId, status } = st.seats[id];
+        const h = st.holds[holdId] ?? {};
+        return { seat: id, status, ticket: h.ticket, email: h.email ?? null, stripeSession: h.sessionId ?? null, expiresAt: status === 'held' ? new Date(h.expiresAt).toISOString() : null, paidAt: h.paidAt ? new Date(h.paidAt).toISOString() : null };
+      }),
+    conflicts: st.conflicts.map((c) => ({ ...c, at: new Date(c.at).toISOString() })),
+  };
+}

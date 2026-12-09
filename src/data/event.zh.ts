@@ -188,6 +188,10 @@ export const zh = {
     updatesLabel: 'liberland.org 最新消息',
   },
 
+  seating: {
+    vipLabel: 'VIP 座位 — 200 美元',
+  },
+
   editorial: {
     celebration: [
       '2026年12月18日（星期五），利伯兰社群将齐聚布拉格 Le Palais 艺术酒店，参加圣诞盛典——白天是严肃的对话，夜晚是盛大的庆祝。',

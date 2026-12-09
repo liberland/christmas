@@ -476,14 +476,26 @@ const base = {
     currency: 'USD',
     /** Ticket checkout buttons (Stripe), shown in this order on the ticket card. */
     ticketLinks: [
-      { label: 'General Admission — $100', url: 'https://buy.stripe.com/14A28q5fgdOb0B07d6a3u0a' },
-      { label: 'E-Resident Ticket — $50', url: 'https://buy.stripe.com/eVq28qePQ5hF5Vk2WQa3u0c' },
-      { label: 'Citizen Ticket — Free', url: 'https://buy.stripe.com/28EcN47no4dB1F4692a3u0b' },
-    ] as { label: string; url: string }[],
+      { key: 'general', label: 'General Admission — $100', url: 'https://buy.stripe.com/14A28q5fgdOb0B07d6a3u0a' },
+      { key: 'eresident', label: 'E-Resident Ticket — $50', url: 'https://buy.stripe.com/eVq28qePQ5hF5Vk2WQa3u0c' },
+      { key: 'citizen', label: 'Citizen Ticket — Free', url: 'https://buy.stripe.com/28EcN47no4dB1F4692a3u0b' },
+    ] as { key: 'general' | 'eresident' | 'citizen'; label: string; url: string }[],
     /** What people must say in their RSVP. */
     instructions: 'Registration is required. Choose your ticket below — checkout is handled by Stripe.',
     updatesUrl: 'https://liberland.org/' as string | null,
     updatesLabel: 'News on liberland.org',
+  },
+
+  /* ---- seat reservations (worker/README.md) ---- */
+  seating: {
+    /**
+     * Address of the seating service, e.g. 'https://christmas-seating.<account>.workers.dev'.
+     * null = no seat map: the ticket buttons link straight to Stripe, as before.
+     * Ticket prices and Stripe links for seats are set in worker/src/config.js.
+     */
+    apiUrl: null as string | null,
+    /** Front-row seats. Price must match worker/src/config.js. */
+    vipLabel: 'VIP Seat — $200',
   },
 
   /* ---- editorial text ---- */

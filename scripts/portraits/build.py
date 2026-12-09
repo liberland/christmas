@@ -38,6 +38,16 @@ PORTRAITS = {
         "box": (2034, 1582, 368),
     },
     # supplied directly by the organisers (no public URL): keep the raw file next to this script
+    "katherine-tosi": {
+        "raw": "katherine-tosi.raw.jpg",
+        "url": None,
+        "box": (560, 120, 1300),
+    },
+    "libor-vondracek": {
+        "raw": "libor-vondracek.raw.webp",
+        "url": None,
+        "box": (190, 70, 1160),
+    },
     "karel-janecek": {
         "raw": "karel-janecek.raw.png",
         "url": None,
@@ -72,7 +82,12 @@ for slug, p in PORTRAITS.items():
     if only and slug not in only:
         continue
     try:
-        im = Image.open(fetch(p)).convert("RGB")
+        im = Image.open(fetch(p))
+        if im.mode in ("RGBA", "LA", "P"):  # transparent background (e.g. a cut-out): put it on white
+            im = im.convert("RGBA")
+            bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
+            im = Image.alpha_composite(bg, im)
+        im = im.convert("RGB")
     except Exception as e:  # network or rate limit: leave the placeholder in place
         print(f"skip {slug}: {e}", file=sys.stderr)
         continue

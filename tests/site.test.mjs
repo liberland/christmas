@@ -100,8 +100,8 @@ try {
   check(/18:30\s*Grand Christmas Gala/.test(text.replace(/\s+/g, ' ')) && text.includes('Christmas gala at 18:30'), 'the gala starts at 18:30 (programme + summary)');
   check(/already EVM-compatible/.test(text) && /planned next generation/.test(text), 'V2 is planned; the existing chain is EVM-compatible');
   const speakers = await page.$$eval('.speaker h3', (hs) => hs.map((h) => h.textContent));
-  check(speakers.join() === 'Vít Jedlička,Daniel Vávra,Karel Janeček,Vojtěch Roček,Martin Groch,Jan Schlüter,Balázs Magyar', `confirmed speakers: ${speakers.join(', ')}`);
-  check(/Old Structures Rewritten by AI/.test(text) && /David nuclear reactor/.test(text) && /Gornja Siga digital archive/.test(text) && /new generation of the Liberland Blockchain/.test(text), 'speakers show their talks');
+  check(speakers.join() === 'Vít Jedlička,Daniel Vávra,Karel Janeček,Vojtěch Roček,Martin Groch,Jan Schlüter,Balázs Magyar,Katherine Tosi,Libor Vondráček,Frauke & Rolland', `confirmed speakers: ${speakers.join(', ')}`);
+  check(/Old Structures Rewritten by AI/.test(text) && /David nuclear reactor/.test(text) && /Gornja Siga digital archive/.test(text) && /new generation of the Liberland Blockchain/.test(text) && /Liberland Academy at Liberland Ark Village/.test(text) && /Libertarian parties abroad/.test(text) && /Ministry of Love of Liberland/.test(text), 'speakers show their talks');
   check(!/Gorja Siga|Christmas\.ll\.land gathering/i.test(text), 'copy corrections hold (Gornja Siga; the event is the Grand Christmas Gala)');
   const faces = await page.$$eval('.face h3', (hs) => hs.map((h) => h.textContent));
   check(faces.length === 0, `no unconfirmed personalities listed (${faces.join(', ')})`);
@@ -158,7 +158,7 @@ try {
   const playback = await page.$eval('#last-christmas video', (v) => ({ t: v.currentTime, paused: v.paused, controls: v.controls }));
   check(playback.t > 0.5 && !playback.paused && playback.controls, `pressing play starts the film with controls (t=${playback.t.toFixed(1)}s)`);
   check(/Honours & passports/.test(text) && /19 December 2025/.test(text), 'last year’s highlights are shown');
-  check(!/Hoppe|Kinsella|Fusillo|Vondráček/.test(html), 'no named guests from last year');
+  check(!/Hoppe|Kinsella|Fusillo|Vondráček/.test((await page.locator('#last-christmas').innerHTML())), 'no named guests from last year (in the Christmas 2025 section)');
 
   /* ---------- responsive ---------- */
   for (const w of WIDTHS) {
@@ -356,7 +356,8 @@ try {
 
       await p.locator('#register .ticket-options button', { hasText: 'Give up reservation' }).click();
       await p.locator('.seat-hold').waitFor({ state: 'detached' });
-      check(!(await seat('C4').isDisabled()) && (await p.locator('#register .ticket-options a').count()) === 3, 'giving up frees the chair and restores the ticket buttons');
+      const freed = await p.waitForFunction(() => document.querySelector('.seatmap button[aria-label^="Seat C4"]')?.getAttribute('aria-label') === 'Seat C4, Free', null, { timeout: 5000 }).then(() => true, () => false);
+      check(freed && (await p.locator('#register .ticket-options a').count()) === 3, 'giving up frees the chair and restores the ticket buttons');
 
       // hold → Stripe pays → the page confirms by itself
       await seat('C5').click();
@@ -400,6 +401,35 @@ try {
         const rec = (await admin('/admin/data')).holds.find((h) => h.seat === seatId && h.status === 'held');
         check(rec?.auto === true && rec?.ticket === 'eresident', 'admin sees it as auto-assigned, with the ticket chosen');
         await c2.close();
+      }
+
+      // who has a seat: speakers given seats by the organisers, guests who chose to show a name
+      {
+        const as = await admin('/admin/assign', { seat: 'A2', name: 'Vít Jedlička', ticket: 'speaker' });
+        check(as.assigned === 'A2', 'organiser gives a front-row seat to a speaker');
+        const c3 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+        await c3.route('https://seating.test/**', serve('10.0.0.10'));
+        const g = await c3.newPage();
+        await g.goto(devUrl, { waitUntil: 'networkidle' });
+        await g.locator('.seatmap').waitFor();
+        check((await g.locator('#register input').count()) === 0, 'no input until a seat is picked');
+        await g.locator('.seatmap button[aria-label^="Seat C6,"]').click();
+        const nameField = g.locator('#register .seat-name input');
+        check((await nameField.count()) === 1 && (await nameField.getAttribute('required')) === null, 'picking a seat offers an optional name field');
+        await nameField.fill('Jana N.');
+        await g.locator('#register .ticket-options button', { hasText: 'General Admission' }).click();
+        await g.locator('.seat-hold').waitFor();
+        await c3.close();
+        await q.reload({ waitUntil: 'networkidle' });
+        await q.locator('.seatmap').waitFor();
+        await q.locator('.seatmap button[aria-label^="Seat A2"]').hover();
+        const i1 = (await q.locator('.seat-info').textContent()) ?? '';
+        check(/Vít Jedlička/.test(i1) && /Speaker/.test(i1), `hovering a speaker's seat shows who (${i1})`);
+        await q.locator('.seatmap button[aria-label^="Seat C6"]').click({ force: true }); // aria-disabled: Playwright would wait, a browser delivers the tap
+        const i2 = (await q.locator('.seat-info').textContent()) ?? '';
+        check(/Jana N\./.test(i2) && /Reserved/.test(i2), `tapping a reserved seat shows the name the guest gave (${i2})`);
+        const c4lbl = (await q.locator('.seatmap button[aria-label^="Seat C5"]').getAttribute('aria-label')) ?? '';
+        check(/^Seat C5, Sold$/.test(c4lbl), `a seat bought without a name shows no name (${c4lbl})`);
       }
 
       // VIP chair: its own ticket

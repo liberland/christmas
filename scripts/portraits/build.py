@@ -55,6 +55,11 @@ PORTRAITS = {
         "url": None,
         "box": (190, 70, 1160),
     },
+    "david-kretz": {
+        "raw": "david-kretz.raw.jpg",
+        "url": None,
+        "box": (0, 400, 924),
+    },
     "karel-janecek": {
         "raw": "karel-janecek.raw.png",
         "url": None,

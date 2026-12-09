@@ -425,16 +425,25 @@ const base = {
       },
       {
         name: 'Frauke & Rolland',
-        role: 'Ministry of Love of Liberland',
+        role: 'Ministry of Peace and Love of Liberland',
         attendance: 'confirmed',
         note: null,
         portrait: 'images/faces/frauke-rolland.webp',
         initials: 'FR',
         credit: 'Frauke & Rolland — photo supplied to the organisers (two people cut from one photo, colour-graded)',
         talk: {
-          title: 'The Ministry of Love of Liberland',
-          text: 'A joint talk on the Ministry of Love of Liberland.',
+          title: 'The Ministry of Peace and Love of Liberland',
+          text: 'A joint talk on the Ministry of Peace and Love of Liberland.',
         },
+      },
+      {
+        name: 'David Kretz',
+        role: '',
+        attendance: 'confirmed',
+        note: null,
+        portrait: 'images/faces/david-kretz.webp',
+        initials: 'DK',
+        credit: 'David Kretz — portrait supplied to the organisers (cropped, colour-graded)',
       },
     ] as Person[],
     /** Further Liberland personalities (not speaking). A portrait here says nothing about attendance unless `attendance` does. */

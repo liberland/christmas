@@ -28,12 +28,12 @@ function api(storage, e = env) {
   };
 }
 
-test('public map: 48 seats, front row VIP, all free', async () => {
+test('public map: 48 seats, second row VIP, all free', async () => {
   const call = api(store());
   const r = await call('GET', '/seats');
   assert.equal(r.status, 200);
   assert.equal(r.data.seats.length, 48);
-  assert.deepEqual(r.data.seats.filter((s) => s.vip).map((s) => s.id), ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8']);
+  assert.deepEqual(r.data.seats.filter((s) => s.vip).map((s) => s.id), ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8']);
   assert.deepEqual(r.data.counts, { total: 48, held: 0, sold: 0, free: 48 });
   assert.deepEqual(r.data.vip, { available: true, price: 200 });
   assert.equal(r.headers.get('access-control-allow-origin'), ORIGIN);
@@ -57,7 +57,7 @@ test('hold → everyone sees the seat as held; "Pay" is the plain, unchanged tic
 
 test('give up frees the seat', async () => {
   const call = api(store());
-  const h = await call('POST', '/holds', { body: { seat: 'B2', ticket: 'eresident' } });
+  const h = await call('POST', '/holds', { body: { seat: 'D2', ticket: 'eresident' } });
   const d = await call('DELETE', `/holds/${h.data.holdId}`);
   assert.equal(d.data.status, 'released');
   assert.equal(d.data.payUrl, null);
@@ -72,15 +72,15 @@ test('hold lapses after 24 hours unless confirmed', async () => {
   assert.equal((await call('GET', '/seats', { now: T0 + 24 * H })).data.seats.find((s) => s.id === 'D1').state, 'free');
 });
 
-test('VIP rules: front row needs the VIP ticket, and only when a VIP link exists', async () => {
+test('VIP rules: row B needs the VIP ticket, and only when a VIP link exists', async () => {
   const call = api(store());
-  assert.equal((await call('POST', '/holds', { body: { seat: 'A1', ticket: 'general' } })).data.error, 'vip_seat');
-  assert.equal((await call('POST', '/holds', { body: { seat: 'B1', ticket: 'vip' } })).data.error, 'not_vip_seat');
-  const ok = await call('POST', '/holds', { body: { seat: 'A1', ticket: 'vip' } });
+  assert.equal((await call('POST', '/holds', { body: { seat: 'B1', ticket: 'general' } })).data.error, 'vip_seat');
+  assert.equal((await call('POST', '/holds', { body: { seat: 'C1', ticket: 'vip' } })).data.error, 'not_vip_seat');
+  const ok = await call('POST', '/holds', { body: { seat: 'B1', ticket: 'vip' } });
   assert.equal(ok.data.payUrl, 'https://buy.stripe.com/test_vip');
   const noVip = api(store(), { ...env, VIP_PAYMENT_URL: '' });
   assert.equal((await noVip('GET', '/seats')).data.vip.available, false);
-  assert.equal((await noVip('POST', '/holds', { body: { seat: 'A2', ticket: 'vip' } })).data.error, 'vip_unavailable');
+  assert.equal((await noVip('POST', '/holds', { body: { seat: 'B2', ticket: 'vip' } })).data.error, 'vip_unavailable');
 });
 
 test('bad input is refused', async () => {
@@ -93,10 +93,10 @@ test('bad input is refused', async () => {
 
 test('at most 3 unpaid holds per IP address', async () => {
   const call = api(store());
-  for (const seat of ['B1', 'B2', 'B3']) assert.equal((await call('POST', '/holds', { body: { seat, ticket: 'general' } })).status, 201);
-  const fourth = await call('POST', '/holds', { body: { seat: 'B4', ticket: 'general' } });
+  for (const seat of ['D1', 'D2', 'D3']) assert.equal((await call('POST', '/holds', { body: { seat, ticket: 'general' } })).status, 201);
+  const fourth = await call('POST', '/holds', { body: { seat: 'D4', ticket: 'general' } });
   assert.deepEqual([fourth.status, fourth.data.error], [429, 'too_many_holds']);
-  assert.equal((await call('POST', '/holds', { body: { seat: 'B4', ticket: 'general' }, ip: '5.5.5.5' })).status, 201);
+  assert.equal((await call('POST', '/holds', { body: { seat: 'D4', ticket: 'general' }, ip: '5.5.5.5' })).status, 201);
 });
 
 test('the service remembers the ticket chosen and the "Pay" click; organiser confirms → sold', async () => {
@@ -165,7 +165,7 @@ test('ticket bought without a seat: a random free non-VIP seat is reserved, mark
   assert.equal(h.status, 201);
   assert.equal(h.data.auto, true);
   assert.equal(h.data.ticket, 'general');
-  assert.match(h.data.seat, /^[B-F][1-8]$/, 'never the VIP front row');
+  assert.match(h.data.seat, /^[ACDEF][1-8]$/, 'never the VIP row');
   const row = (await call('GET', '/admin/data', { headers: AUTH })).data.holds[0];
   assert.deepEqual([row.auto, row.payClicks, row.status], [true, 1, 'held']);
   assert.equal((await call('POST', '/holds', { body: { ticket: 'vip', auto: true } })).data.error, 'not_vip_seat');
@@ -176,10 +176,10 @@ test('auto seats are random among the free ones and stop when none is left', asy
   const seq = [0.99, 0, 0.5];
   const call = api(store(), { ...env, RANDOM: () => seq[i++ % seq.length] });
   assert.equal((await call('POST', '/holds', { body: { ticket: 'citizen', auto: true } })).data.seat, 'F8');
-  assert.equal((await call('POST', '/holds', { body: { ticket: 'citizen', auto: true }, ip: '2.2.2.2' })).data.seat, 'B1');
+  assert.equal((await call('POST', '/holds', { body: { ticket: 'citizen', auto: true }, ip: '2.2.2.2' })).data.seat, 'A1');
   // fill every remaining non-VIP seat
   let n = 0;
-  for (const r of ['B', 'C', 'D', 'E', 'F']) for (let c = 1; c <= 8; c++) {
+  for (const r of ['A', 'C', 'D', 'E', 'F']) for (let c = 1; c <= 8; c++) {
     const res = await call('POST', '/holds', { body: { seat: r + c, ticket: 'general' }, ip: `ip-${n++}` });
     assert.ok(res.status === 201 || res.data.error === 'seat_taken');
   }
@@ -205,7 +205,7 @@ test('organiser assigns seats by name (speakers): sold, public name, never lapse
   const r = await call('POST', '/admin/assign', { body: { seat: 'A1', name: 'Vít Jedlička', ticket: 'speaker' }, headers: AUTH });
   assert.equal(r.status, 200);
   const a1 = (await call('GET', '/seats', { now: T0 + 72 * H })).data.seats.find((s) => s.id === 'A1');
-  assert.deepEqual(a1, { id: 'A1', vip: true, state: 'sold', name: 'Vít Jedlička', speaker: true });
+  assert.deepEqual(a1, { id: 'A1', vip: false, state: 'sold', name: 'Vít Jedlička', speaker: true });
   assert.equal((await call('POST', '/admin/assign', { body: { seat: 'A1', name: 'Someone' }, headers: AUTH })).data.error, 'seat_taken');
   assert.equal((await call('POST', '/admin/assign', { body: { seat: 'A2', name: '   ' }, headers: AUTH })).data.error, 'name_required');
   assert.equal((await call('POST', '/admin/assign', { body: { seat: 'A2', name: 'X' } })).status, 403);

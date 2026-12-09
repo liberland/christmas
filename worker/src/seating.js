@@ -21,7 +21,7 @@ export function seatIds(L) {
   return out;
 }
 
-export const isVip = (id, L) => id.charCodeAt(0) - 65 < L.vipRows;
+export const isVip = (id, L) => L.vipRows.includes(id[0]);
 export const validSeat = (id, L) => typeof id === 'string' && seatIds(L).includes(id);
 
 /** Lapses holds past their time and forgets old ended ones. Returns true if anything changed. */

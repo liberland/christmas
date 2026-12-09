@@ -331,7 +331,7 @@ try {
       await p.goto(devUrl, { waitUntil: 'networkidle' });
       await p.locator('.seatmap').waitFor();
       check((await p.locator('.seatmap button.seat').count()) === 48, 'seat plan has 6 × 8 = 48 chairs');
-      check((await p.locator('.seatmap button.seat--vip').count()) === 8, 'front row (8 chairs) is VIP');
+      check((await p.locator('.seatmap button.seat--vip').count()) === 8, 'second row (8 chairs) is VIP');
       check(/0 of 48 seats taken/.test(await p.locator('.seating-count').textContent()), 'occupancy is shown');
 
       const seat = (id) => p.locator(`.seatmap button[aria-label^="Seat ${id},"]`);
@@ -433,7 +433,7 @@ try {
       }
 
       // VIP chair: its own ticket
-      await q.locator('.seatmap button[aria-label^="Seat A1,"]').click();
+      await q.locator('.seatmap button[aria-label^="Seat B1,"]').click();
       const vipBtns = await q.locator('#register .ticket-options button').allTextContents();
       check(vipBtns.length === 1 && vipBtns[0].includes('VIP Seat — $200'), `VIP chair offers only the VIP ticket (${vipBtns.join(' | ')})`);
 

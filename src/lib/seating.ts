@@ -15,7 +15,7 @@ export interface Seat {
   speaker?: boolean;
 }
 export interface SeatMap {
-  layout: { rows: number; cols: number; vipRows: number; aisleAfter: number };
+  layout: { rows: number; cols: number; vipRows: string[]; aisleAfter: number };
   seats: Seat[];
   counts: { total: number; held: number; sold: number; free: number };
   vip: { available: boolean; price: number };

@@ -52,7 +52,7 @@ function Face({ p, i }: { p: Person; i: number }) {
     <li className="face reveal" style={{ transitionDelay: `${i * 90}ms` }}>
       <Medallion p={p} />
       <h3>{p.name}</h3>
-      <p className="face-role">{p.role}</p>
+      {p.role && <p className="face-role">{p.role}</p>}
       {status && <p className={`face-status face-status--${p.attendance}`}>{status}</p>}
       {p.note && p.attendance !== 'programme' && <p className="face-note">{p.note}</p>}
     </li>

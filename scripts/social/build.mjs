@@ -34,7 +34,7 @@ const fonts = [
 ].join('\n');
 
 const css = `${fonts}
-*{box-sizing:border-box;margin:0}
+*{box-sizing:border-box;margin:0;font-variant-numeric:lining-nums}
 html,body{background:#0b1d17}
 .card{position:relative;overflow:hidden;color:#faf4e8;font-family:'Source Serif 4 Variable',Georgia,serif;text-align:center;
   background:radial-gradient(120% 80% at 50% 0%,#1f4a39 0%,#17382c 35%,#10271f 70%,#0b1d17 100%);

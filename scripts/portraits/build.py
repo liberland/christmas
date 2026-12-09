@@ -55,8 +55,13 @@ PORTRAITS = {
         "url": None,
         "box": (190, 70, 1160),
     },
-    "david-kretz": {
-        "raw": "david-kretz.raw.jpg",
+    "vojtech-rocek": {
+        "raw": "vojtech-rocek.raw.webp",
+        "url": None,
+        "box": (105, 0, 560),
+    },
+    "martin-groch": {
+        "raw": "martin-groch.raw.jpg",
         "url": None,
         "box": (0, 400, 924),
     },

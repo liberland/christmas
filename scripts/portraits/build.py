@@ -38,6 +38,13 @@ PORTRAITS = {
         "box": (2034, 1582, 368),
     },
     # supplied directly by the organisers (no public URL): keep the raw file next to this script
+    # two people side by side, cut from one photo (the person between them is left out):
+    # each part = (left, top, width) of a 1:2 strip, placed left and right in the medallion
+    "frauke-rolland": {
+        "raw": "frauke-rolland.raw.jpg",
+        "url": None,
+        "parts": [(300, 250, 470), (1265, 250, 470)],
+    },
     "katherine-tosi": {
         "raw": "katherine-tosi.raw.jpg",
         "url": None,
@@ -90,6 +97,13 @@ for slug, p in PORTRAITS.items():
         im = im.convert("RGB")
     except Exception as e:  # network or rate limit: leave the placeholder in place
         print(f"skip {slug}: {e}", file=sys.stderr)
+        continue
+    if "parts" in p:
+        out = Image.new("RGB", (560, 560))
+        for i, (x, y, w) in enumerate(p["parts"]):
+            out.paste(im.crop((x, y, x + w, y + 2 * w)).resize((280, 560), Image.LANCZOS), (i * 280, 0))
+        grade(out).save(os.path.join(DST, f"{slug}.webp"), "WEBP", quality=84, method=6)
+        print("wrote", slug)
         continue
     if p["box"] == "auto-top":
         s = min(im.width, im.height)

@@ -428,9 +428,9 @@ const base = {
         role: 'Ministry of Love of Liberland',
         attendance: 'confirmed',
         note: null,
-        portrait: null,
+        portrait: 'images/faces/frauke-rolland.webp',
         initials: 'FR',
-        credit: null,
+        credit: 'Frauke & Rolland — photo supplied to the organisers (two people cut from one photo, colour-graded)',
         talk: {
           title: 'The Ministry of Love of Liberland',
           text: 'A joint talk on the Ministry of Love of Liberland.',

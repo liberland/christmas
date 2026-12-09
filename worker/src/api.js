@@ -3,6 +3,7 @@
  *
  *   GET    /seats               public seat map (free / held / sold)
  *   POST   /holds               { seat, ticket } → hold a seat for 24 h; returns holdId + payUrl
+ *                                { ticket, auto: true } → ticket bought without a seat: a random free one is held
  *   GET    /holds/:holdId       state of one hold (the holdId is the secret that proves ownership)
  *   DELETE /holds/:holdId       give the seat up
  *   POST   /holds/:holdId/pay   the person clicked "Pay" (only recorded; nothing is sent to Stripe)
@@ -84,7 +85,7 @@ export async function handle(request, env, storage, now = Date.now()) {
     const holdId = crypto.randomUUID();
     const st = await load(storage);
     S.sweep(st, now);
-    const r = S.hold(st, { seat: body.seat, ticket: body.ticket, ipHash, holdId }, LAYOUT, T, now, HOLD_MS, MAX_HOLDS_PER_IP);
+    const r = S.hold(st, { seat: body.seat, ticket: body.ticket, ipHash, holdId, auto: body.auto === true }, LAYOUT, T, now, HOLD_MS, MAX_HOLDS_PER_IP, env.RANDOM);
     await storage.put(KEY, st);
     return r.error ? out({ error: r.error }, r.status) : out(r.hold, 201);
   }

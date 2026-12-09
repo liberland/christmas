@@ -2,18 +2,21 @@ import { useCallback, useEffect, useState } from 'react';
 import { event } from '../data/event';
 import { LANG_TAG, LANG } from '../i18n/lang';
 import { t } from '../i18n/ui';
-import { createHold, getHold, getSeats, notePayClick, releaseHold, saveHoldId, savedHoldId, SEATING_API, SeatingError, type Hold, type SeatMap, type TicketKey } from '../lib/seating';
+import { autoHold, createHold, getHold, getSeats, notePayClick, releaseHold, saveHoldId, savedHoldId, SEATING_API, SeatingError, type Hold, type SeatMap, type TicketKey } from '../lib/seating';
 
 const s = t.seating;
 
-/** The three Stripe buttons, unchanged: buy a ticket without a seat. */
-function PlainTickets() {
+/**
+ * The three Stripe buttons, unchanged: they always open the ticket's link. With the seating
+ * service on, `onBuy` also reserves a random free seat in the background (see TicketActions).
+ */
+function PlainTickets({ onBuy }: { onBuy?: (key: TicketKey) => void }) {
   const links = event.registration.ticketLinks;
   if (!links.length) return null;
   return (
     <div className="ticket-options">
       {links.map((tl) => (
-        <a key={tl.url} href={tl.url} target="_blank" rel="noopener noreferrer" className="btn btn-gold">
+        <a key={tl.url} href={tl.url} target="_blank" rel="noopener noreferrer" className="btn btn-gold" onClick={onBuy && (() => onBuy(tl.key))}>
           {tl.label}
         </a>
       ))}
@@ -165,6 +168,19 @@ export function TicketActions() {
     }
   };
 
+  // Bought without choosing a seat: the Stripe link opens as always; a random free seat is reserved behind the scenes.
+  const buyWithoutSeat = (ticket: TicketKey) => {
+    autoHold(ticket)
+      .then((h) => {
+        saveHoldId(h.holdId);
+        setHold(h);
+      })
+      .catch(() => {
+        /* no seat left, or the service is down: the ticket purchase itself is unaffected */
+      })
+      .finally(refresh);
+  };
+
   const giveUp = async () => {
     if (!hold) return;
     setBusy(true);
@@ -203,7 +219,7 @@ export function TicketActions() {
       <>
         {plan}
         <div className="seat-hold" role="status">
-          <p className="seat-hold-title">{s.held(hold.seat)}</p>
+          <p className="seat-hold-title">{hold.auto ? s.assigned(hold.seat) : s.held(hold.seat)}</p>
           <p>{s.heldUntil(until)}</p>
         </div>
         <div className="ticket-options">
@@ -251,7 +267,7 @@ export function TicketActions() {
       ) : (
         <>
           <p className="seating-note">{s.noSeat}</p>
-          <PlainTickets />
+          <PlainTickets onBuy={buyWithoutSeat} />
         </>
       )}
     </>

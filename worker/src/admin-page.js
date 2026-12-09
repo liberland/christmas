@@ -30,7 +30,7 @@ export const ADMIN_PAGE = `<!doctype html>
 <body>
 <main>
   <h1>Grand Christmas Gala · seat reservations</h1>
-  <p>Each row is one reservation: the seat, the ticket the person chose, and whether they clicked “Pay”. When you see the matching payment in Stripe, press <b>Confirm paid</b>. Unconfirmed reservations lapse after 24 hours.</p>
+  <p>Each row is one reservation: the seat, the ticket the person chose, and whether they clicked “Pay”. “Auto-assigned” means they bought without choosing a seat and got a random free one. When you see the matching payment in Stripe, press <b>Confirm paid</b>. Unconfirmed reservations lapse after 24 hours.</p>
   <form id="login"><input id="token" type="password" placeholder="Admin token" autocomplete="current-password" required><button>Open</button></form>
   <div class="bar" hidden id="bar"><span id="counts"></span><select id="filter"><option value="">All</option><option value="held">Reserved (unpaid)</option><option value="sold">Sold</option><option value="ended">Lapsed / given up</option></select><button type="button" id="reload">Refresh</button><span id="err" role="alert"></span></div>
   <div class="wrap"><table hidden id="table"><thead><tr><th>Seat</th><th>Ticket</th><th>Status</th><th>Reserved</th><th>Clicked “Pay”</th><th>Lapses</th><th></th></tr></thead><tbody></tbody></table></div>
@@ -58,7 +58,7 @@ export const ADMIN_PAGE = `<!doctype html>
       const tb = $('tbody'); tb.textContent = '';
       for (const h of rows) {
         const tr = document.createElement('tr');
-        const cells = [h.seat + (h.vip ? ' (VIP)' : ''), names[h.ticket] || h.ticket, h.status, when(h.reservedAt), h.payClicks ? when(h.payClickedAt) + (h.payClicks > 1 ? ' (' + h.payClicks + '×)' : '') : 'no', when(h.expiresAt)];
+        const cells = [h.seat + (h.vip ? ' (VIP)' : '') + (h.auto ? ' · auto-assigned' : ''), names[h.ticket] || h.ticket, h.status, when(h.reservedAt), h.payClicks ? when(h.payClickedAt) + (h.payClicks > 1 ? ' (' + h.payClicks + '×)' : '') : 'no', when(h.expiresAt)];
         cells.forEach((c, i) => { const td = document.createElement('td'); td.textContent = c; if (i === 2) td.className = 's-' + h.status; tr.append(td); });
         const td = document.createElement('td');
         const act = (label, path, cls, ask) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = async () => { if (ask && !confirm(ask)) return; try { await api('/' + path, { seat: h.seat, holdId: h.holdId }); load(); } catch (e) { $('#err').textContent = e.message; } }; td.append(b, ' '); };

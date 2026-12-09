@@ -257,7 +257,7 @@ const base = {
   programme: {
     note: 'A planned schedule, subject to final programme confirmation.',
     /** One line for the invitation card under the introduction. */
-    summary: 'From 15:00 · convention, talks on AI, announcements & Christmas gala',
+    summary: 'From 15:00 · convention, talks on AI, announcements · Christmas gala at 18:30',
     schedule: [
       {
         time: '15:00',
@@ -270,7 +270,7 @@ const base = {
         text: 'President Vít Jedlička and invited guests present developments relating to Liberland Merit (LLM) and Liberland Blockchain V2.',
       },
       {
-        time: 'Evening',
+        time: '18:30',
         title: 'Grand Christmas Gala',
         text: 'Ceremonial presentations, Liberland honours and awards, Christmas festivities and international networking.',
       },

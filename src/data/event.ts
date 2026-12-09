@@ -318,8 +318,8 @@ const base = {
         initials: 'VJ',
         credit: 'Vít Jedlička — photo by Gage Skidmore, CC BY-SA 3.0, via Wikimedia Commons (cropped, colour-graded)',
         talk: {
-          title: 'Major announcements',
-          text: 'At the 17:00 press conference: developments relating to Liberland Merit (LLM) and Liberland Blockchain V2.',
+          title: 'Reimagining the State in the Age of AI',
+          text: 'On reimagining the state in the age of artificial intelligence.',
         },
       },
       {

@@ -103,7 +103,7 @@ try {
   check((await page.$eval('#faces-title', (e) => e.textContent)) === 'How will AI change the face of state?', 'speakers section asks: How will AI change the face of state?');
   const speakers = await page.$$eval('.speaker h3', (hs) => hs.map((h) => h.textContent));
   check(speakers.join() === 'Vít Jedlička,Daniel Vávra,Karel Janeček,Vojtěch Roček,Martin Groch,Jan Schlüter,Balázs Magyar,Katherine Tosi,Libor Vondráček,Frauke & Rolland', `confirmed speakers: ${speakers.join(', ')}`);
-  check(/Old Structures Rewritten by AI/.test(text) && /David nuclear reactor/.test(text) && /Gornja Siga digital archive/.test(text) && /new generation of the Liberland Blockchain/.test(text) && /Liberland Academy at Liberland Ark Village/.test(text) && /Libertarian parties abroad/.test(text) && /AIM 271/.test(text) && /Ministry of Peace and Love of Liberland/.test(text), 'speakers show their talks');
+  check(/Old Structures Rewritten by AI/.test(text) && /David nuclear reactor/.test(text) && /Gornja Siga digital archive/.test(text) && /new generation of the Liberland Blockchain/.test(text) && /Liberland Academy at Liberland Ark Village/.test(text) && /Libertarian parties abroad/.test(text) && /AIM 271/.test(text) && /Reimagining the State in the Age of AI/.test(text) && /Ministry of Peace and Love of Liberland/.test(text), 'speakers show their talks');
   check(!/Gorja Siga|Christmas\.ll\.land gathering/i.test(text), 'copy corrections hold (Gornja Siga; the event is the Grand Christmas Gala)');
   const faces = await page.$$eval('.face h3', (hs) => hs.map((h) => h.textContent));
   check(faces.join() === 'David Kretz', `only confirmed guests listed besides the speakers (${faces.join(', ')})`);

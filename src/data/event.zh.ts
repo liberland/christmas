@@ -105,7 +105,7 @@ export const zh = {
     speakers: [
       {
         role: '利伯兰总统',
-        talk: { title: '重大发布', text: '在 17:00 的新闻发布会上，介绍利伯兰功绩（LLM）与利伯兰区块链 V2 的最新进展。' },
+        talk: { title: '在 AI 时代重新构想国家', text: '关于在人工智能时代重新构想国家。' },
       },
       {
         role: '利伯兰公民 · 科技企业家',

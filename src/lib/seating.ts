@@ -54,6 +54,11 @@ export const createHold = (seat: string, ticket: TicketKey) => call<Hold>('POST'
 export const getHold = (id: string) => call<Hold>('GET', `/holds/${encodeURIComponent(id)}`);
 export const releaseHold = (id: string) => call<Hold>('DELETE', `/holds/${encodeURIComponent(id)}`);
 
+/** Records on the seating service that "Pay" was clicked. Nothing is sent to Stripe; the link opens as always. */
+export function notePayClick(id: string) {
+  fetch(`${SEATING_API}/holds/${encodeURIComponent(id)}/pay`, { method: 'POST', keepalive: true }).catch(() => {});
+}
+
 /* The hold id is the only proof that a reservation is yours; it is kept in this browser only. */
 const KEY = 'gala-seat-hold';
 export function savedHoldId(): string | null {

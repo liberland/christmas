@@ -1,17 +1,14 @@
-// Tests for the seating service (node --test worker/test). Runs the real API on an in-memory store.
+// Tests for the seating service (node --test worker/test/*.test.mjs). Runs the real API on an in-memory store.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle } from '../src/api.js';
-import { signStripePayload } from '../src/stripe.js';
 
 const ORIGIN = 'https://christmas.ll.land';
-const env = {
-  ALLOWED_ORIGINS: ORIGIN,
-  STRIPE_WEBHOOK_SECRET: 'whsec_test',
-  ADMIN_TOKEN: 'admin-token-0123456789',
-  VIP_PAYMENT_URL: 'https://buy.stripe.com/test_vip',
-};
+const env = { ALLOWED_ORIGINS: ORIGIN, ADMIN_TOKEN: 'admin-token-0123456789', VIP_PAYMENT_URL: 'https://buy.stripe.com/test_vip' };
 const H = 3600 * 1000;
+const T0 = Date.UTC(2026, 11, 9, 12);
+const AUTH = { Authorization: `Bearer ${env.ADMIN_TOKEN}` };
+const GENERAL = 'https://buy.stripe.com/14A28q5fgdOb0B07d6a3u0a';
 
 function store() {
   const m = new Map();
@@ -26,16 +23,9 @@ function api(storage, e = env) {
       body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
     });
     const res = await handle(req, e, storage, now);
-    return { status: res.status, headers: res.headers, data: res.status === 204 ? null : await res.json() };
+    const type = res.headers.get('content-type') || '';
+    return { status: res.status, headers: res.headers, data: res.status === 204 ? null : type.includes('json') ? await res.json() : await res.text() };
   };
-}
-
-const T0 = Date.UTC(2026, 11, 9, 12);
-
-async function webhook(call, session, { now = T0, secret = env.STRIPE_WEBHOOK_SECRET, type = 'checkout.session.completed' } = {}) {
-  const payload = JSON.stringify({ type, data: { object: { id: 'cs_test_1', currency: 'usd', payment_status: 'paid', customer_details: { email: 'guest@example.com' }, ...session } } });
-  const sig = await signStripePayload(payload, secret, Math.floor(now / 1000));
-  return call('POST', '/stripe/webhook', { body: payload, now, headers: { 'Stripe-Signature': sig } });
 }
 
 test('public map: 48 seats, front row VIP, all free', async () => {
@@ -49,13 +39,14 @@ test('public map: 48 seats, front row VIP, all free', async () => {
   assert.equal(r.headers.get('access-control-allow-origin'), ORIGIN);
 });
 
-test('hold → seat shows as held to everyone; pay link carries the hold id', async () => {
+test('hold → everyone sees the seat as held; "Pay" is the plain, unchanged ticket link', async () => {
   const call = api(store());
   const h = await call('POST', '/holds', { body: { seat: 'C4', ticket: 'general' } });
   assert.equal(h.status, 201);
   assert.equal(h.data.status, 'held');
+  assert.equal(h.data.ticket, 'general');
   assert.equal(h.data.expiresAt, T0 + 24 * H);
-  assert.equal(h.data.payUrl, `https://buy.stripe.com/14A28q5fgdOb0B07d6a3u0a?client_reference_id=${h.data.holdId}`);
+  assert.equal(h.data.payUrl, GENERAL);
   const map = await call('GET', '/seats', { ip: '9.9.9.9' });
   assert.equal(map.data.seats.find((s) => s.id === 'C4').state, 'held');
   assert.equal(map.data.counts.held, 1);
@@ -73,15 +64,12 @@ test('give up frees the seat', async () => {
   assert.equal((await call('GET', '/seats')).data.counts.held, 0);
 });
 
-test('hold lapses after 24 hours', async () => {
+test('hold lapses after 24 hours unless confirmed', async () => {
   const call = api(store());
   const h = await call('POST', '/holds', { body: { seat: 'D1', ticket: 'citizen' } });
-  const before = await call('GET', `/holds/${h.data.holdId}`, { now: T0 + 24 * H - 1 });
-  assert.equal(before.data.status, 'held');
-  const after = await call('GET', `/holds/${h.data.holdId}`, { now: T0 + 24 * H });
-  assert.equal(after.data.status, 'expired');
-  const map = await call('GET', '/seats', { now: T0 + 24 * H });
-  assert.equal(map.data.seats.find((s) => s.id === 'D1').state, 'free');
+  assert.equal((await call('GET', `/holds/${h.data.holdId}`, { now: T0 + 24 * H - 1 })).data.status, 'held');
+  assert.equal((await call('GET', `/holds/${h.data.holdId}`, { now: T0 + 24 * H })).data.status, 'expired');
+  assert.equal((await call('GET', '/seats', { now: T0 + 24 * H })).data.seats.find((s) => s.id === 'D1').state, 'free');
 });
 
 test('VIP rules: front row needs the VIP ticket, and only when a VIP link exists', async () => {
@@ -89,8 +77,7 @@ test('VIP rules: front row needs the VIP ticket, and only when a VIP link exists
   assert.equal((await call('POST', '/holds', { body: { seat: 'A1', ticket: 'general' } })).data.error, 'vip_seat');
   assert.equal((await call('POST', '/holds', { body: { seat: 'B1', ticket: 'vip' } })).data.error, 'not_vip_seat');
   const ok = await call('POST', '/holds', { body: { seat: 'A1', ticket: 'vip' } });
-  assert.equal(ok.status, 201);
-  assert.match(ok.data.payUrl, /^https:\/\/buy\.stripe\.com\/test_vip\?client_reference_id=/);
+  assert.equal(ok.data.payUrl, 'https://buy.stripe.com/test_vip');
   const noVip = api(store(), { ...env, VIP_PAYMENT_URL: '' });
   assert.equal((await noVip('GET', '/seats')).data.vip.available, false);
   assert.equal((await noVip('POST', '/holds', { body: { seat: 'A2', ticket: 'vip' } })).data.error, 'vip_unavailable');
@@ -112,73 +99,62 @@ test('at most 3 unpaid holds per IP address', async () => {
   assert.equal((await call('POST', '/holds', { body: { seat: 'B4', ticket: 'general' }, ip: '5.5.5.5' })).status, 201);
 });
 
-test('Stripe payment confirms the seat; admin sees the buyer', async () => {
+test('the service remembers the ticket chosen and the "Pay" click; organiser confirms → sold', async () => {
   const call = api(store());
-  const h = await call('POST', '/holds', { body: { seat: 'C4', ticket: 'general' } });
-  const w = await webhook(call, { client_reference_id: h.data.holdId, amount_total: 10000 });
-  assert.deepEqual([w.status, w.data.seat], [200, 'confirmed']);
+  const h = await call('POST', '/holds', { body: { seat: 'C4', ticket: 'eresident' } });
+  assert.equal((await call('POST', `/holds/${h.data.holdId}/pay`, { now: T0 + 60000 })).status, 200);
+  let admin = await call('GET', '/admin/data', { headers: AUTH });
+  const row = admin.data.holds[0];
+  assert.deepEqual([row.seat, row.ticket, row.price, row.status, row.payClicks, row.payClickedAt], ['C4', 'eresident', 50, 'held', 1, new Date(T0 + 60000).toISOString()]);
+  assert.equal((await call('POST', '/admin/confirm', { body: { seat: 'C4' }, headers: AUTH })).status, 200);
   assert.equal((await call('GET', `/holds/${h.data.holdId}`)).data.status, 'sold');
   assert.equal((await call('GET', '/seats')).data.seats.find((s) => s.id === 'C4').state, 'sold');
   assert.equal((await call('DELETE', `/holds/${h.data.holdId}`)).data.error, 'already_paid');
-  // sold seats never lapse
-  assert.equal((await call('GET', '/seats', { now: T0 + 72 * H })).data.counts.sold, 1);
-  // Stripe retries are harmless
-  assert.equal((await webhook(call, { client_reference_id: h.data.holdId, amount_total: 10000 })).status, 200);
-  const admin = await call('GET', '/admin', { headers: { Authorization: `Bearer ${env.ADMIN_TOKEN}` } });
-  assert.deepEqual(admin.data.seats.map((s) => [s.seat, s.status, s.ticket, s.email, s.stripeSession]), [['C4', 'sold', 'general', 'guest@example.com', 'cs_test_1']]);
-  assert.equal((await call('GET', '/admin')).status, 403);
+  assert.equal((await call('GET', '/seats', { now: T0 + 72 * H })).data.counts.sold, 1, 'sold seats never lapse');
+  admin = await call('GET', '/admin/data', { headers: AUTH });
+  assert.deepEqual(admin.data.counts, { held: 0, sold: 1, total: 48 });
 });
 
-test('free citizen ticket confirms with no_payment_required', async () => {
-  const call = api(store());
-  const h = await call('POST', '/holds', { body: { seat: 'F8', ticket: 'citizen' } });
-  const w = await webhook(call, { client_reference_id: h.data.holdId, amount_total: 0, payment_status: 'no_payment_required' });
-  assert.equal(w.data.seat, 'confirmed');
-});
-
-test('paying less than the ticket costs does not confirm (e.g. VIP hold paid via the free link)', async () => {
-  const call = api(store());
-  const h = await call('POST', '/holds', { body: { seat: 'A3', ticket: 'vip' } });
-  const w = await webhook(call, { client_reference_id: h.data.holdId, amount_total: 0, payment_status: 'no_payment_required' });
-  assert.equal(w.data.seat, 'amount_mismatch');
-  assert.equal((await call('GET', `/holds/${h.data.holdId}`)).data.status, 'held');
-  const admin = await call('GET', '/admin', { headers: { Authorization: `Bearer ${env.ADMIN_TOKEN}` } });
-  assert.equal(admin.data.conflicts[0].reason, 'amount_mismatch');
-});
-
-test('late payment: seat confirmed if still free, conflict if someone else took it', async () => {
+test('organiser can confirm a lapsed hold if the seat is still free, not if someone took it', async () => {
   const call = api(store());
   const a = await call('POST', '/holds', { body: { seat: 'E1', ticket: 'general' } });
   const late = T0 + 25 * H;
-  assert.equal((await webhook(call, { client_reference_id: a.data.holdId, amount_total: 10000 }, { now: late })).data.seat, 'confirmed');
+  assert.equal((await call('POST', '/admin/confirm', { body: { seat: 'E1', holdId: a.data.holdId }, headers: AUTH, now: late })).status, 200);
   const b = await call('POST', '/holds', { body: { seat: 'E2', ticket: 'general' } });
   await call('POST', '/holds', { body: { seat: 'E2', ticket: 'general' }, ip: '7.7.7.7', now: late });
-  assert.equal((await webhook(call, { client_reference_id: b.data.holdId, amount_total: 10000 }, { now: late })).data.seat, 'seat_lost');
+  const r = await call('POST', '/admin/confirm', { body: { seat: 'E2', holdId: b.data.holdId }, headers: AUTH, now: late });
+  assert.deepEqual([r.status, r.data.error], [409, 'seat_taken']);
 });
 
-test('webhook with a wrong or stale signature is rejected', async () => {
+test('organiser can free a seat', async () => {
   const call = api(store());
-  const h = await call('POST', '/holds', { body: { seat: 'C1', ticket: 'general' } });
-  assert.equal((await webhook(call, { client_reference_id: h.data.holdId, amount_total: 10000 }, { secret: 'whsec_wrong' })).status, 400);
-  const payload = JSON.stringify({ type: 'checkout.session.completed', data: { object: { client_reference_id: h.data.holdId } } });
-  const old = await signStripePayload(payload, env.STRIPE_WEBHOOK_SECRET, Math.floor(T0 / 1000) - 600);
-  assert.equal((await call('POST', '/stripe/webhook', { body: payload, headers: { 'Stripe-Signature': old } })).status, 400);
-  assert.equal((await call('GET', `/holds/${h.data.holdId}`)).data.status, 'held');
-});
-
-test('admin can free a seat (e.g. after a refund)', async () => {
-  const call = api(store());
-  const auth = { Authorization: `Bearer ${env.ADMIN_TOKEN}` };
-  const h = await call('POST', '/holds', { body: { seat: 'D5', ticket: 'general' } });
-  await webhook(call, { client_reference_id: h.data.holdId, amount_total: 10000 });
-  assert.equal((await call('POST', '/admin/release', { body: { seat: 'D5' }, headers: auth })).status, 200);
+  await call('POST', '/holds', { body: { seat: 'D5', ticket: 'general' } });
+  await call('POST', '/admin/confirm', { body: { seat: 'D5' }, headers: AUTH });
+  assert.equal((await call('POST', '/admin/release', { body: { seat: 'D5' }, headers: AUTH })).status, 200);
   assert.equal((await call('GET', '/seats')).data.counts.sold, 0);
+});
+
+test('admin needs the token; the admin page itself is public HTML without data', async () => {
+  const call = api(store());
+  assert.equal((await call('GET', '/admin/data')).status, 403);
+  assert.equal((await call('GET', '/admin/data', { headers: { Authorization: 'Bearer wrong-token-000000000' } })).status, 403);
+  assert.equal((await call('POST', '/admin/confirm', { body: { seat: 'B1' } })).status, 403);
+  assert.equal((await api(store(), { ...env, ADMIN_TOKEN: 'short' })('GET', '/admin/data', { headers: { Authorization: 'Bearer short' } })).status, 403, 'too-short tokens are never accepted');
+  const page = await call('GET', '/admin');
+  assert.equal(page.status, 200);
+  assert.match(page.data, /seat reservations/);
+});
+
+test('no Stripe: there is no webhook route and pay links are never modified', async () => {
+  const call = api(store());
+  assert.equal((await call('POST', '/stripe/webhook', { body: '{}' })).status, 404);
+  const h = await call('POST', '/holds', { body: { seat: 'F1', ticket: 'citizen' } });
+  assert.equal(h.data.payUrl, 'https://buy.stripe.com/28EcN47no4dB1F4692a3u0b');
 });
 
 test('CORS: unknown origins get no allow-origin header', async () => {
   const call = api(store());
   const r = await call('GET', '/seats', { headers: { Origin: 'https://evil.example' } });
   assert.equal(r.headers.get('access-control-allow-origin'), null);
-  const pre = await call('OPTIONS', '/holds');
-  assert.equal(pre.status, 204);
+  assert.equal((await call('OPTIONS', '/holds')).status, 204);
 });

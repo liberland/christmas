@@ -493,7 +493,7 @@ const base = {
      * null = no seat map: the ticket buttons link straight to Stripe, as before.
      * Ticket prices and Stripe links for seats are set in worker/src/config.js.
      */
-    apiUrl: null as string | null,
+    apiUrl: 'https://christmas-seating.justice-552.workers.dev' as string | null,
     /** Front-row seats. Price must match worker/src/config.js. */
     vipLabel: 'VIP Seat — $200',
   },

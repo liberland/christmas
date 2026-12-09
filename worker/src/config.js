@@ -10,16 +10,15 @@ export const HOLD_MS = 24 * 60 * 60 * 1000;
 /** Most seats that can be held (unpaid) at once from one IP address. */
 export const MAX_HOLDS_PER_IP = 3;
 
-export const CURRENCY = 'usd';
-
 /**
- * Ticket types. `amount` is in cents and is what Stripe must report as paid before a seat is
- * confirmed. `url` is the Stripe Payment Link; the VIP link is set with the VIP_PAYMENT_URL
- * variable (see worker/README.md) because it does not exist yet.
+ * Ticket types and their Stripe Payment Links. The service never talks to Stripe: it only
+ * remembers which ticket a person chose for their seat and sends them to that plain link.
+ * Organisers confirm a seat by hand once they see the payment (worker/README.md).
+ * The VIP link is set with the VIP_PAYMENT_URL variable, as it does not exist yet.
  */
 export const TICKETS = {
-  general: { amount: 10000, url: 'https://buy.stripe.com/14A28q5fgdOb0B07d6a3u0a' },
-  eresident: { amount: 5000, url: 'https://buy.stripe.com/eVq28qePQ5hF5Vk2WQa3u0c' },
-  citizen: { amount: 0, url: 'https://buy.stripe.com/28EcN47no4dB1F4692a3u0b' },
-  vip: { amount: 20000, url: null },
+  general: { price: 100, url: 'https://buy.stripe.com/14A28q5fgdOb0B07d6a3u0a' },
+  eresident: { price: 50, url: 'https://buy.stripe.com/eVq28qePQ5hF5Vk2WQa3u0c' },
+  citizen: { price: 0, url: 'https://buy.stripe.com/28EcN47no4dB1F4692a3u0b' },
+  vip: { price: 200, url: null },
 };

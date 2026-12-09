@@ -97,6 +97,7 @@ try {
   for (const t of ['15:00', '17:00', 'Constitutional Convention', 'Press Conference', 'Grand Christmas Gala'])
     check(text.includes(t), `programme includes "${t}"`);
   check(text.includes('subject to final programme confirmation'), 'schedule is marked as planned');
+  check(/18:30\s*Grand Christmas Gala/.test(text.replace(/\s+/g, ' ')) && text.includes('Christmas gala at 18:30'), 'the gala starts at 18:30 (programme + summary)');
   check(/already EVM-compatible/.test(text) && /planned next generation/.test(text), 'V2 is planned; the existing chain is EVM-compatible');
   const speakers = await page.$$eval('.speaker h3', (hs) => hs.map((h) => h.textContent));
   check(speakers.join() === 'Vít Jedlička,Daniel Vávra,Karel Janeček,Vojtěch Roček,Martin Groch,Jan Schlüter,Balázs Magyar', `confirmed speakers: ${speakers.join(', ')}`);

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { event } from '../data/event';
 import { LANG_TAG, LANG } from '../i18n/lang';
 import { t } from '../i18n/ui';
-import { createHold, getHold, getSeats, releaseHold, saveHoldId, savedHoldId, SEATING_API, SeatingError, type Hold, type SeatMap, type TicketKey } from '../lib/seating';
+import { createHold, getHold, getSeats, notePayClick, releaseHold, saveHoldId, savedHoldId, SEATING_API, SeatingError, type Hold, type SeatMap, type TicketKey } from '../lib/seating';
 
 const s = t.seating;
 
@@ -208,7 +208,7 @@ export function TicketActions() {
         </div>
         <div className="ticket-options">
           {hold.payUrl && (
-            <a className="btn btn-gold" href={hold.payUrl} target="_blank" rel="noopener noreferrer">
+            <a className="btn btn-gold" href={hold.payUrl} target="_blank" rel="noopener noreferrer" onClick={() => notePayClick(hold.holdId)}>
               {s.pay}: {ticketLabel(hold.ticket)}
             </a>
           )}

@@ -1,73 +1,48 @@
 # Seating service (seat reservations)
 
-A small Cloudflare Worker that powers the seat plan on the ticket card:
+A small Cloudflare Worker behind the seat plan on the ticket card.
+It runs at **https://christmas-seating.justice-552.workers.dev**.
 
-- 6 rows × 8 chairs (48). Row A, facing the stage, is VIP ($200, its own Stripe link).
-- Anyone can see which chairs are free, reserved or sold.
-- Picking a chair and a ticket **holds** it for 24 hours. The ticket buttons then change to
+- 6 rows × 8 chairs (48). Row A, facing the stage, is VIP ($200).
+- Everyone can see which chairs are free, reserved or sold.
+- Picking a chair and then a ticket **reserves** the chair for 24 hours. The buttons change to
   **Pay** and **Give up reservation**.
-- Stripe tells the service when a hold is paid (webhook). The chair becomes **sold**.
-- At most 3 unpaid holds per IP address, so one person cannot block the room.
+- **Pay** opens the same Stripe link as the plain ticket buttons, unchanged. The service is not
+  connected to Stripe. It only remembers which ticket was chosen for the chair and when
+  "Pay" was clicked.
+- An organiser confirms a chair once they see the payment. Unconfirmed reservations lapse after
+  24 hours.
+- At most 3 unpaid reservations per IP address, so one person cannot block the room.
 
-Until `seating.apiUrl` is set in `src/data/event.ts`, the page has no seat plan and the
-ticket buttons link straight to Stripe, as before. The page also falls back to the plain buttons
-whenever the service cannot be reached.
+The page falls back to the plain ticket buttons whenever the service cannot be reached.
+Setting `seating.apiUrl` to `null` in `src/data/event.ts` switches the seat plan off.
 
-The service runs on Cloudflare's free plan: Workers plus a SQLite-backed Durable Object.
+## For the organisers: the admin page
 
-## Set up (once)
+Open **https://christmas-seating.justice-552.workers.dev/admin** and enter the admin token.
+Each row is one reservation: the chair, the ticket chosen, whether and when "Pay" was clicked,
+and when it lapses. When the matching payment shows up in Stripe, press **Confirm paid**.
+**Free seat** releases a chair, e.g. after a refund.
 
-1. **Cloudflare:** create a free account. Then, from this folder:
+## VIP chairs
 
-   ```bash
-   npx wrangler login
-   npx wrangler deploy
-   ```
+The front row is on sale only once a payment link for the VIP ticket ($200) exists. Put it in
+`VIP_PAYMENT_URL` in `wrangler.toml` and deploy again. Until then, VIP chairs are shown as
+"on sale soon".
 
-   The deploy prints the address, e.g. `https://christmas-seating.<account>.workers.dev`.
+## Deploy / change
 
-2. **Secrets:**
-
-   ```bash
-   npx wrangler secret put ADMIN_TOKEN
-   npx wrangler secret put IP_SALT
-   ```
-
-   Use a long random string for each.
-
-3. **Stripe, VIP link:** create a Payment Link for "VIP Seat" at **$200 USD** (quantity 1).
-   Set its URL as `VIP_PAYMENT_URL` in `wrangler.toml` and deploy again. Until then, VIP chairs
-   are shown but cannot be booked.
-
-4. **Stripe, webhook:** in Developers → Webhooks, add an endpoint at
-   `https://<worker address>/stripe/webhook` for the events `checkout.session.completed`
-   and `checkout.session.async_payment_succeeded`. Copy its signing secret into the Worker:
-
-   ```bash
-   npx wrangler secret put STRIPE_WEBHOOK_SECRET
-   ```
-
-5. **Website:** set `seating.apiUrl` in `src/data/event.ts` to the Worker address and merge.
-
-## Prices and links
-
-Ticket amounts and Stripe links are in `src/config.js`. A seat is confirmed only if Stripe
-reports at least that amount in USD. If someone pays the wrong amount, or pays after their
-hold lapsed and someone else took the chair, the payment is listed under `conflicts` in the
-admin view, to resolve by hand (e.g. refund or another chair).
-
-## For the organisers
+From this folder, with a Cloudflare API token from the "Edit Cloudflare Workers" template:
 
 ```bash
-# who holds or bought which chair (e-mail from Stripe), and any conflicts
-curl -H "Authorization: Bearer $ADMIN_TOKEN" https://<worker address>/admin
-
-# free a chair, e.g. after a refund
-curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" -H 'content-type: application/json' \
-  -d '{"seat":"C4"}' https://<worker address>/admin/release
+CLOUDFLARE_ACCOUNT_ID=5526c71803b86a6efa3e40edc15da55b npx wrangler deploy
 ```
+
+The secrets are already set: `ADMIN_TOKEN` (the password of the admin page) and `IP_SALT`.
+To replace one, run `npx wrangler secret put NAME`. Layout, hold time and the per-IP limit
+are in `src/config.js`, along with the ticket links and prices.
 
 ## Tests
 
-`npm test` (repository root) runs `worker/test/` and drives the real service through the
-page in a browser.
+`npm test` at the repository root runs `worker/test/` and drives the real service through
+the page in a browser.

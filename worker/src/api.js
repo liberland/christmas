@@ -5,17 +5,20 @@
  *   POST   /holds               { seat, ticket } → hold a seat for 24 h; returns holdId + payUrl
  *   GET    /holds/:holdId       state of one hold (the holdId is the secret that proves ownership)
  *   DELETE /holds/:holdId       give the seat up
- *   POST   /stripe/webhook      Stripe: checkout.session.completed → seat confirmed
- *   GET    /admin               organisers (Bearer ADMIN_TOKEN): who has which seat, conflicts
- *   POST   /admin/release       organisers: { seat } → free it (e.g. after a refund)
+ *   POST   /holds/:holdId/pay   the person clicked "Pay" (only recorded; nothing is sent to Stripe)
+ *   GET    /admin               organisers' page (in the browser)
+ *   GET    /admin/data          organisers (Bearer ADMIN_TOKEN): every hold, ticket chosen, Pay clicks
+ *   POST   /admin/confirm       organisers: { seat } → payment seen, seat sold
+ *   POST   /admin/release       organisers: { seat } → free it
  *
  * `storage` is anything with async get(key) / put(key, value): the Durable Object's storage
  * in production, a Map in tests. Every await that is not a storage call happens before the
  * state is read, so concurrent requests cannot interleave inside a read-modify-write.
  */
-import { CURRENCY, HOLD_MS, LAYOUT, MAX_HOLDS_PER_IP, TICKETS } from './config.js';
+import { HOLD_MS, LAYOUT, MAX_HOLDS_PER_IP, TICKETS } from './config.js';
+import { ADMIN_PAGE } from './admin-page.js';
 import * as S from './seating.js';
-import { sha256, verifyStripeSignature } from './stripe.js';
+import { sameText, sha256 } from './util.js';
 
 const KEY = 'state';
 
@@ -46,7 +49,7 @@ async function load(storage) {
 function isAdmin(request, env) {
   const token = env.ADMIN_TOKEN;
   const got = request.headers.get('Authorization') || '';
-  return !!token && token.length >= 16 && got === `Bearer ${token}`;
+  return !!token && token.length >= 16 && sameText(got, `Bearer ${token}`);
 }
 
 async function readJson(request) {
@@ -104,38 +107,34 @@ export async function handle(request, env, storage, now = Date.now()) {
     return h ? out(S.holdView(id, h, T)) : out({ error: 'unknown_hold' }, 404);
   }
 
-  if (path === '/stripe/webhook' && m === 'POST') {
-    const payload = await request.text();
-    const ok = await verifyStripeSignature(payload, request.headers.get('Stripe-Signature'), env.STRIPE_WEBHOOK_SECRET, now);
-    if (!ok) return json({ error: 'bad_signature' }, 400);
-    let evt;
-    try {
-      evt = JSON.parse(payload);
-    } catch {
-      return json({ error: 'bad_request' }, 400);
-    }
-    const s = evt?.data?.object;
-    const paidTypes = ['checkout.session.completed', 'checkout.session.async_payment_succeeded'];
-    if (paidTypes.includes(evt.type) && s?.client_reference_id && ['paid', 'no_payment_required'].includes(s.payment_status)) {
-      const st = await load(storage);
-      const r = S.confirm(
-        st,
-        { holdId: s.client_reference_id, amount: s.amount_total ?? 0, currency: s.currency, sessionId: s.id, email: s.customer_details?.email ?? null },
-        T,
-        CURRENCY,
-        now,
-      );
-      await storage.put(KEY, st);
-      return json({ received: true, seat: r.ok ? 'confirmed' : r.reason }, 200);
-    }
-    return json({ received: true }, 200);
+  const pm = path.match(/^\/holds\/([A-Za-z0-9-]{10,80})\/pay$/);
+  if (pm && m === 'POST') {
+    const st = await load(storage);
+    S.sweep(st, now);
+    const r = S.payClicked(st, pm[1], now);
+    await storage.put(KEY, st);
+    return r.error ? out({ error: r.error }, r.status) : out({ ok: true });
   }
 
   if (path === '/admin' && m === 'GET') {
+    return new Response(ADMIN_PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'" } });
+  }
+
+  if (path === '/admin/data' && m === 'GET') {
     if (!isAdmin(request, env)) return json({ error: 'forbidden' }, 403);
     const st = await load(storage);
     if (S.sweep(st, now)) await storage.put(KEY, st);
-    return json(S.adminView(st, LAYOUT), 200);
+    return json(S.adminView(st, LAYOUT, T), 200);
+  }
+
+  if (path === '/admin/confirm' && m === 'POST') {
+    if (!isAdmin(request, env)) return json({ error: 'forbidden' }, 403);
+    const body = await readJson(request);
+    const st = await load(storage);
+    S.sweep(st, now);
+    const r = S.adminConfirm(st, body?.seat, body?.holdId, now);
+    await storage.put(KEY, st);
+    return json(r.error ? { error: r.error } : { confirmed: body.seat }, r.status);
   }
 
   if (path === '/admin/release' && m === 'POST') {

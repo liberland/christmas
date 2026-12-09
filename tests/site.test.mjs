@@ -8,7 +8,6 @@ import { createRequire } from 'node:module';
 import { mkdir, access } from 'node:fs/promises';
 import { preview, createServer } from 'vite';
 import { handle as seatingApi } from '../worker/src/api.js';
-import { signStripePayload } from '../worker/src/stripe.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -24,6 +23,26 @@ const check = (ok, msg) => {
 const server = await preview({ preview: { port: 4179, strictPort: true }, logLevel: 'silent' });
 const url = 'http://localhost:4179/christmas/';
 const browser = await chromium.launch();
+
+// The built page talks to the live seating service (event.seating.apiUrl). Tests never touch it:
+// every browser context here gets the real service code (worker/) on an in-memory store instead.
+const SEAT_API = (process.env.SEAT_API_URL || 'https://christmas-seating.justice-552.workers.dev').replace(/\/+$/, '');
+const seatEnvProd = { ALLOWED_ORIGINS: 'http://localhost:4179', ADMIN_TOKEN: 'admin-token-0123456789' };
+const prodMem = new Map();
+const prodStorage = { get: async (k) => structuredClone(prodMem.get(k)), put: async (k, v) => void prodMem.set(k, structuredClone(v)) };
+const serveProdSeats = async (route) => {
+  const r = route.request();
+  const req = new Request(r.url(), { method: r.method(), headers: { ...r.headers(), 'cf-connecting-ip': '10.1.1.1' }, body: r.postData() ?? undefined });
+  const res = await seatingApi(req, seatEnvProd, prodStorage);
+  await route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: await res.text() });
+};
+const newContext = browser.newContext.bind(browser);
+browser.newContext = async (opts) => {
+  const c = await newContext(opts);
+  await c.route(`${SEAT_API}/**`, serveProdSeats);
+  return c;
+};
+browser.newPage = async (opts) => (await browser.newContext(opts)).newPage();
 
 /** Scroll through the page so lazy images and reveals load. */
 async function scrollThrough(p) {
@@ -119,7 +138,7 @@ try {
   check(broken.length === 0, `all images load ${broken.join(' ')}`);
   check(bad.length === 0, `no failed requests ${bad.join(' ')}`);
   check(!requested.some((u) => u.includes('_reference')), 'no request for reference images');
-  const external = requested.filter((n) => !n.startsWith('http://localhost') && !n.startsWith('data:'));
+  const external = requested.filter((n) => !n.startsWith('http://localhost') && !n.startsWith('data:') && !n.startsWith(SEAT_API));
   check(external.length === 0, `no third-party requests ${external.join(' ')}`);
   const revealed = await page.$$eval('.reveal', (els) => els.every((e) => e.classList.contains('is-in')));
   check(revealed, 'every reveal element became visible after scrolling');
@@ -285,14 +304,14 @@ try {
 
   /* ---------- seat reservations: the page against the real seating service (worker/) ---------- */
   {
-    check((await page.locator('.seatmap').count()) === 0 && (await page.locator('#register .ticket-options a').count()) === 3, 'without a seating service: no seat plan, plain Stripe buttons');
+    check((await page.locator('#register .seatmap button.seat').count()) === 48 && (await page.locator('#register .ticket-options a').count()) === 3, 'built page: seat plan from the seating service, plus the plain ticket buttons');
 
     process.env.VITE_SEATING_API = 'https://seating.test';
     process.env.NODE_ENV = 'development'; // preview() above switched this process to production
     const dev = await createServer({ server: { port: 4180, strictPort: true }, logLevel: 'silent' });
     await dev.listen();
     const devUrl = 'http://localhost:4180/christmas/';
-    const seatEnv = { ALLOWED_ORIGINS: 'http://localhost:4180', STRIPE_WEBHOOK_SECRET: 'whsec_test', VIP_PAYMENT_URL: 'https://buy.stripe.com/test_vip' };
+    const seatEnv = { ALLOWED_ORIGINS: 'http://localhost:4180', ADMIN_TOKEN: 'admin-token-0123456789', VIP_PAYMENT_URL: 'https://buy.stripe.com/test_vip' };
     const mem = new Map();
     const storage = { get: async (k) => structuredClone(mem.get(k)), put: async (k, v) => void mem.set(k, structuredClone(v)) };
     const serve = (ip) => async (route) => {
@@ -304,6 +323,7 @@ try {
     try {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
       await ctx.route('https://seating.test/**', serve('10.0.0.1'));
+      await ctx.route('https://buy.stripe.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: 'stripe checkout (stub)' }));
       const p = await ctx.newPage();
       const seatErrors = [];
       p.on('pageerror', (e) => seatErrors.push(`${p.url()}: ${e.message.slice(0, 300)}`));
@@ -320,7 +340,7 @@ try {
       check(/Seat C4 is held for you/.test(await p.locator('.seat-hold').textContent()), 'choosing a ticket holds the seat');
       const pay = p.locator('#register .ticket-options a', { hasText: 'Pay' });
       const payHref = (await pay.getAttribute('href')) ?? '';
-      check(/^https:\/\/buy\.stripe\.com\/14A28q5fgdOb0B07d6a3u0a\?client_reference_id=[0-9a-f-]{36}$/.test(payHref), `held seat offers "Pay" with the General link + hold id (${payHref})`);
+      check(payHref === 'https://buy.stripe.com/14A28q5fgdOb0B07d6a3u0a', `"Pay" opens the existing General link, unchanged (${payHref})`);
       check((await p.locator('#register .ticket-options button', { hasText: 'Give up reservation' }).count()) === 1, 'held seat offers "Give up reservation"');
       check(/1 of 48 seats taken/.test(await p.locator('.seating-count').textContent()), 'held seat counts as taken');
 
@@ -342,13 +362,18 @@ try {
       await p.locator('#register .ticket-options button', { hasText: 'Citizen Ticket' }).click();
       await p.locator('.seat-hold').waitFor();
       const holdId = await p.evaluate(() => localStorage.getItem('gala-seat-hold'));
-      const payload = JSON.stringify({ type: 'checkout.session.completed', data: { object: { id: 'cs_test', client_reference_id: holdId, amount_total: 0, currency: 'usd', payment_status: 'no_payment_required' } } });
-      const sig = await signStripePayload(payload, 'whsec_test', Math.floor(Date.now() / 1000));
-      const hook = await seatingApi(new Request('https://seating.test/stripe/webhook', { method: 'POST', body: payload, headers: { 'Stripe-Signature': sig } }), seatEnv, storage);
-      check(hook.status === 200, 'Stripe webhook accepted');
+      const admin = (path, body) => seatingApi(new Request(`https://seating.test${path}`, { method: body ? 'POST' : 'GET', body: body ? JSON.stringify(body) : undefined, headers: { Authorization: 'Bearer admin-token-0123456789', 'content-type': 'application/json' } }), seatEnv, storage).then((r) => r.json());
+      const [popup] = await Promise.all([p.waitForEvent('popup'), p.locator('#register .ticket-options a', { hasText: 'Pay' }).click()]);
+      check(popup.url().startsWith('https://buy.stripe.com/28EcN47no4dB1F4692a3u0b'), `"Pay" opens the existing Citizen link (${popup.url()})`);
+      await popup.close();
+      await p.waitForTimeout(300);
+      const rec = (await admin('/admin/data')).holds.find((h) => h.holdId === holdId);
+      check(rec?.ticket === 'citizen' && rec?.payClicks === 1, `the service remembers the ticket chosen and the "Pay" click (${JSON.stringify(rec && { ticket: rec.ticket, payClicks: rec.payClicks })})`);
+      const conf = await admin('/admin/confirm', { seat: 'C5' });
+      check(conf.confirmed === 'C5', 'organiser confirms the seat as paid');
       await p.evaluate(() => window.dispatchEvent(new Event('focus')));
       await p.locator('.seat-hold--done').waitFor();
-      check(/Seat C5 is yours/.test(await p.locator('.seat-hold--done').textContent()), 'after payment the seat shows as confirmed');
+      check(/Seat C5 is yours/.test(await p.locator('.seat-hold--done').textContent()), 'after the organiser confirms, the buyer’s page shows the seat as theirs');
       await p.reload({ waitUntil: 'networkidle' });
       await p.locator('.seat-hold--done').waitFor();
       check(true, 'confirmation survives a reload');

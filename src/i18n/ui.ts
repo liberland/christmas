@@ -143,12 +143,12 @@ const en = {
     noSeat: 'Pick a seat above to reserve it, or buy a ticket without one:',
     holding: 'Reserving…',
     held: (id: string) => `Seat ${id} is held for you`,
-    heldUntil: (time: string) => `Until ${time}, or until you pay. Payment confirms it.`,
+    heldUntil: (time: string) => `Until ${time}. Once your payment arrives, the organisers confirm it.`,
     pay: 'Pay',
     giveUp: 'Give up reservation',
-    waiting: 'After you pay, this updates by itself.',
+    waiting: 'Pay with the ticket you chose. When the organisers confirm your seat, this page shows it.',
     confirmed: (id: string) => `Seat ${id} is yours`,
-    confirmedText: 'Payment received. See you at Le Palais.',
+    confirmedText: 'Payment confirmed. See you at Le Palais.',
     another: 'Book another ticket',
     expired: (id: string) => `Your hold on seat ${id} has lapsed. Please choose again.`,
     errors: {
@@ -159,7 +159,7 @@ const en = {
       generic: 'Something went wrong. Please try again.',
     } as Record<string, string>,
     privacy:
-      'A seat hold is tied to a random code kept in this browser. While it lasts, the seating service also keeps a one-way hash of your IP address, so no one can hold many seats; after payment it records the e-mail Stripe reports, for the door list.',
+      'A seat reservation is tied to a random code kept in this browser. The seating service stores the seat, the ticket you chose and when you clicked “Pay”, plus, while the hold lasts, a one-way hash of your IP address so no one can hold many seats. It is not connected to Stripe.',
   },
   finale: {
     viewProgramme: 'View Programme',
@@ -329,12 +329,12 @@ const zh: typeof en = {
     noSeat: '在上方选择座位进行预留，或直接购买不含座位的门票：',
     holding: '正在预留…',
     held: (id: string) => `座位 ${id} 已为您保留`,
-    heldUntil: (time: string) => `保留至 ${time}，或直至您付款。付款后即确认。`,
+    heldUntil: (time: string) => `保留至 ${time}。收到您的付款后，主办方将予以确认。`,
     pay: '付款',
     giveUp: '放弃预留',
-    waiting: '付款后，此处会自动更新。',
+    waiting: '请使用您所选的门票付款。主办方确认座位后，本页会显示。',
     confirmed: (id: string) => `座位 ${id} 属于您`,
-    confirmedText: '已收到付款。期待在 Le Palais 与您相见。',
+    confirmedText: '付款已确认。期待在 Le Palais 与您相见。',
     another: '再订一张门票',
     expired: (id: string) => `您对座位 ${id} 的保留已过期，请重新选择。`,
     errors: {
@@ -345,7 +345,7 @@ const zh: typeof en = {
       generic: '出现问题，请重试。',
     } as Record<string, string>,
     privacy:
-      '座位保留与保存在此浏览器中的随机代码相关联。保留期间，座位服务还会保存您 IP 地址的单向哈希值，以防一人占用多个座位；付款后会记录 Stripe 提供的电子邮件地址，用于入场名单。',
+      '座位预留与保存在此浏览器中的随机代码相关联。座位服务会保存座位、您选择的门票以及您点击“付款”的时间；保留期间还会保存您 IP 地址的单向哈希值，以防一人占用多个座位。该服务与 Stripe 无任何连接。',
   },
   finale: {
     viewProgramme: '查看日程',

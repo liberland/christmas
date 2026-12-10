@@ -33,13 +33,13 @@ export const ADMIN_PAGE = `<!doctype html>
   <p>Names typed by guests (or given here) are shown publicly on the seat plan. Each row is one reservation: the seat, the ticket the person chose, and whether they clicked “Pay”. “Auto-assigned” means they bought without choosing a seat and got a random free one. When you see the matching payment in Stripe, press <b>Confirm paid</b>. Unconfirmed reservations lapse after 24 hours.</p>
   <form id="login"><input id="token" type="password" placeholder="Admin token" autocomplete="current-password" required><button>Open</button></form>
   <div class="bar" hidden id="bar"><span id="counts"></span><select id="filter"><option value="">All</option><option value="held">Reserved (unpaid)</option><option value="sold">Sold</option><option value="ended">Lapsed / given up</option></select><button type="button" id="reload">Refresh</button><span id="err" role="alert"></span></div>
-  <form class="bar" hidden id="assign"><b>Give a seat to someone:</b><input id="a-seat" placeholder="Seat, e.g. A3" size="8" required><input id="a-name" placeholder="Name shown on the plan" required><select id="a-ticket"><option value="speaker">Speaker</option><option value="guest">Guest</option></select><button>Assign</button></form>
+  <form class="bar" hidden id="assign"><b>Give a seat to someone:</b><input id="a-seat" placeholder="Seat, e.g. A3" size="8" required><input id="a-name" placeholder="Name shown on the plan"><select id="a-ticket"><option value="speaker">Speaker</option><option value="guest">Guest</option><option value="reserved">Hold back (no name)</option></select><button>Assign</button></form>
   <div class="wrap"><table hidden id="table"><thead><tr><th>Seat</th><th>Name</th><th>Ticket</th><th>Status</th><th>Reserved</th><th>Clicked “Pay”</th><th>Lapses</th><th></th></tr></thead><tbody></tbody></table></div>
 </main>
 <script>
   const $ = (s) => document.querySelector(s);
   let token = sessionStorage.getItem('gala-admin') || '';
-  const names = { general: 'General $100', eresident: 'E-Resident $50', citizen: 'Citizen (free)', vip: 'VIP $200', speaker: 'Speaker', guest: 'Guest (assigned)' };
+  const names = { general: 'General $100', eresident: 'E-Resident $50', citizen: 'Citizen (free)', vip: 'VIP $200', speaker: 'Speaker', guest: 'Guest (assigned)', reserved: 'Held back by organisers' };
   const when = (t) => (t ? new Date(t).toLocaleString() : '—');
   async function api(path, body) {
     const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });

@@ -47,7 +47,8 @@ export function publicView(st, L, T, holdMs) {
   const seats = seatIds(L).map((id) => {
     const taken = st.seats[id];
     const h = taken && st.holds[taken.holdId];
-    const seat = { id, vip: isVip(id, L), state: taken?.status ?? 'free' };
+    // Seats the organisers hold back from sale show as "reserved", like a guest's hold; never as sold.
+    const seat = { id, vip: isVip(id, L), state: h?.ticket === 'reserved' ? 'held' : (taken?.status ?? 'free') };
     if (h?.name) seat.name = h.name; // only names the guest (or an organiser) chose to show
     if (h?.ticket === 'speaker') seat.speaker = true;
     return seat;
@@ -104,6 +105,7 @@ export function hold(st, { seat, ticket, ipHash, holdId, auto = false, name = nu
   if (vip && ticket !== 'vip') return fail(400, 'vip_seat');
   if (!vip && ticket === 'vip') return fail(400, 'not_vip_seat');
   if (!T[ticket].url) return fail(409, 'vip_unavailable');
+  if (T[ticket].until && now > T[ticket].until) return fail(410, 'ticket_closed');
   if (st.seats[seat]) return fail(409, 'seat_taken');
   const active = Object.values(st.holds).filter((h) => h.status === 'held' && h.ipHash === ipHash).length;
   if (active >= maxPerIp) return fail(429, 'too_many_holds');
@@ -152,11 +154,12 @@ export function adminConfirm(st, seat, holdId, now) {
 /** An organiser gives a free seat to someone by name (e.g. a speaker): sold at once, never lapses. */
 export function adminAssign(st, { seat, name, ticket = 'speaker', holdId }, L, now) {
   if (!validSeat(seat, L)) return fail(400, 'invalid_seat');
-  const n = cleanName(name);
-  if (!n) return fail(400, 'name_required');
-  if (!['speaker', 'guest'].includes(ticket)) return fail(400, 'invalid_ticket');
+  if (!['speaker', 'guest', 'reserved'].includes(ticket)) return fail(400, 'invalid_ticket');
+  // "reserved": held back from sale by the organisers, without a name; free it again with adminRelease.
+  const n = ticket === 'reserved' ? null : cleanName(name);
+  if (!n && ticket !== 'reserved') return fail(400, 'name_required');
   if (st.seats[seat]) return fail(409, 'seat_taken');
-  st.holds[holdId] = { seat, ticket, name: n, createdAt: now, expiresAt: now, status: 'sold', payClicks: 0, assigned: true, confirmedAt: now };
+  st.holds[holdId] = { seat, ticket, ...(n && { name: n }), createdAt: now, expiresAt: now, status: 'sold', payClicks: 0, assigned: true, confirmedAt: now };
   st.seats[seat] = { holdId, status: 'sold' };
   return { status: 200 };
 }

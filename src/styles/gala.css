@@ -560,6 +560,9 @@ p { margin: 0; }
 .ticket-dots { flex: 1; min-width: 16px; border-bottom: 1px dotted rgba(216, 179, 106, 0.55); transform: translateY(-5px); }
 .ticket-price { font: 500 26px/1 var(--f-display); color: var(--gold-hi); white-space: nowrap; }
 .ticket-price--free { font-style: italic; }
+.ticket-until { display: block; margin-top: 3px; font: italic 400 15px/1.2 var(--f-body); color: var(--gold-hi); }
+.btn-stack { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.btn-note { font: italic 500 12.5px/1.1 var(--f-body); letter-spacing: 0.02em; text-transform: none; opacity: 0.85; }
 .reg-card .reg-btn { width: 100%; gap: 12px; }
 .ticket-options { display: flex; flex-direction: column; gap: 12px; margin-top: 26px; }
 .reg-card .ticket-options .btn { width: 100%; margin-top: 0; padding: 0 18px; }

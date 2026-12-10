@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { event } from '../data/event';
 import { LANG_TAG, LANG } from '../i18n/lang';
 import { t } from '../i18n/ui';
+import { discountNote, useDiscountOpen } from '../lib/discount';
 import { autoHold, createHold, getHold, getSeats, notePayClick, releaseHold, saveHoldId, savedHoldId, SEATING_API, SeatingError, type Hold, type Seat, type SeatMap, type TicketKey } from '../lib/seating';
 
 const s = t.seating;
@@ -10,14 +11,31 @@ const s = t.seating;
  * The three Stripe buttons, unchanged: they always open the ticket's link. With the seating
  * service on, `onBuy` also reserves a random free seat in the background (see TicketActions).
  */
+type TicketLink = (typeof event.registration.ticketLinks)[number];
+
+/** The ticket links still on sale: citizen and e-resident prices end at registration.discountUntil. */
+function useTicketLinks() {
+  const open = useDiscountOpen();
+  return event.registration.ticketLinks.filter((tl) => open || !tl.discount);
+}
+
+function LinkLabel({ tl }: { tl: TicketLink }) {
+  return (
+    <span className="btn-stack">
+      {tl.label}
+      {tl.discount && <small className="btn-note">{discountNote}</small>}
+    </span>
+  );
+}
+
 function PlainTickets({ onBuy }: { onBuy?: (key: TicketKey) => void }) {
-  const links = event.registration.ticketLinks;
+  const links = useTicketLinks();
   if (!links.length) return null;
   return (
     <div className="ticket-options">
       {links.map((tl) => (
         <a key={tl.url} href={tl.url} target="_blank" rel="noopener noreferrer" className="btn btn-gold" onClick={onBuy && (() => onBuy(tl.key))}>
-          {tl.label}
+          <LinkLabel tl={tl} />
         </a>
       ))}
     </div>
@@ -125,6 +143,7 @@ export function TicketActions() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [name, setName] = useState('');
+  const links = useTicketLinks();
 
   const refresh = useCallback(async () => {
     try {
@@ -291,9 +310,9 @@ export function TicketActions() {
                 {busy ? s.holding : event.seating.vipLabel}
               </button>
             ) : (
-              event.registration.ticketLinks.map((tl) => (
+              links.map((tl) => (
                 <button key={tl.key} type="button" className="btn btn-gold" disabled={busy} onClick={() => reserve(tl.key)}>
-                  {busy ? s.holding : tl.label}
+                  {busy ? s.holding : <LinkLabel tl={tl} />}
                 </button>
               ))
             )}

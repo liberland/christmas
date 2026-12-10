@@ -4,6 +4,7 @@ import { externalLinkProps, formatPrice, rsvpMailto } from '../lib/event-helpers
 import { NewTab } from './Arrow';
 import { Star } from './Ornaments';
 import { seatingActive, TicketActions } from './Seating';
+import { discountNote, useDiscountOpen } from '../lib/discount';
 
 /**
  * Tickets & registration card. Deliberately has no form: no personal data is
@@ -12,6 +13,7 @@ import { seatingActive, TicketActions } from './Seating';
  */
 export function Registration() {
   const r = event.registration;
+  const discountOpen = useDiscountOpen();
   const mailto = rsvpMailto();
   const open = r.status === 'open' && (r.ticketLinks.length > 0 || !!mailto || !!r.url);
   return (
@@ -21,9 +23,12 @@ export function Registration() {
         <>
           <h3 id="reg-title">{t.registration.reserve}</h3>
           <ul className="tickets" aria-label={t.registration.prices}>
-            {r.tickets.map((t) => (
+            {r.tickets.filter((t) => discountOpen || !t.discount).map((t) => (
               <li key={t.group}>
-                <span className="ticket-group">{t.group}</span>
+                <span className="ticket-group">
+                  {t.group}
+                  {t.discount && <small className="ticket-until">{discountNote}</small>}
+                </span>
                 <span className="ticket-dots" aria-hidden="true" />
                 <span className={`ticket-price${t.price === 0 ? ' ticket-price--free' : ''}`}>{formatPrice(t.price)}</span>
               </li>

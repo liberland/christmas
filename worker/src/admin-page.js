@@ -33,7 +33,7 @@ export const ADMIN_PAGE = `<!doctype html>
   <p>Names typed by guests (or given here) are shown publicly on the seat plan. Each row is one reservation: the seat, the ticket the person chose, and whether they clicked “Pay”. “Auto-assigned” means they bought without choosing a seat and got a random free one. When you see the matching payment in Stripe, press <b>Confirm paid</b>. Unconfirmed reservations lapse after 24 hours.</p>
   <form id="login"><input id="token" type="password" placeholder="Admin token" autocomplete="current-password" required><button>Open</button></form>
   <div class="bar" hidden id="bar"><span id="counts"></span><select id="filter"><option value="">All</option><option value="held">Reserved (unpaid)</option><option value="sold">Sold</option><option value="ended">Lapsed / given up</option></select><button type="button" id="reload">Refresh</button><span id="err" role="alert"></span></div>
-  <form class="bar" hidden id="assign"><b>Give a seat to someone:</b><input id="a-seat" placeholder="Seat, e.g. A3" size="8" required><input id="a-name" placeholder="Name shown on the plan"><select id="a-ticket"><option value="speaker">Speaker</option><option value="guest">Guest</option><option value="reserved">Hold back (no name)</option></select><button>Assign</button></form>
+  <form class="bar" hidden id="assign"><b>Give a seat to someone:</b><input id="a-seat" placeholder="Seat, e.g. A3" size="8" required><input id="a-name" placeholder="Name"><select id="a-ticket"><option value="speaker">Speaker</option><option value="guest">Guest</option><option value="reserved">Hold back (e.g. awaiting payment)</option></select><label><input type="checkbox" id="a-show"> show name on the public plan</label><button>Assign</button></form>
   <div class="wrap"><table hidden id="table"><thead><tr><th>Seat</th><th>Name</th><th>Ticket</th><th>Status</th><th>Reserved</th><th>Clicked “Pay”</th><th>Lapses</th><th></th></tr></thead><tbody></tbody></table></div>
 </main>
 <script>
@@ -73,7 +73,7 @@ export const ADMIN_PAGE = `<!doctype html>
     }
   }
   $('#login').onsubmit = (e) => { e.preventDefault(); token = $('#token').value.trim(); load(); };
-  $('#assign').onsubmit = async (e) => { e.preventDefault(); try { await api('/admin/assign', { seat: $('#a-seat').value.trim().toUpperCase(), name: $('#a-name').value, ticket: $('#a-ticket').value }); $('#assign').reset(); load(); } catch (err) { $('#err').textContent = 'Error: ' + err.message; } };
+  $('#assign').onsubmit = async (e) => { e.preventDefault(); try { await api('/admin/assign', { seat: $('#a-seat').value.trim().toUpperCase(), name: $('#a-name').value, ticket: $('#a-ticket').value, showName: $('#a-show').checked }); $('#assign').reset(); load(); } catch (err) { $('#err').textContent = 'Error: ' + err.message; } };
   $('#reload').onclick = load; $('#filter').onchange = load;
   if (token) load();
   setInterval(() => token && !$('#bar').hidden && load(), 60000);

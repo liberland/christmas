@@ -49,7 +49,7 @@ export function publicView(st, L, T, holdMs) {
     const h = taken && st.holds[taken.holdId];
     // Seats the organisers hold back from sale show as "reserved", like a guest's hold; never as sold.
     const seat = { id, vip: isVip(id, L), state: h?.ticket === 'reserved' ? 'held' : (taken?.status ?? 'free') };
-    if (h?.name) seat.name = h.name; // only names the guest (or an organiser) chose to show
+    if (h?.name && !h.hideName) seat.name = h.name; // only names the guest (or an organiser) chose to show
     if (h?.ticket === 'speaker') seat.speaker = true;
     return seat;
   });
@@ -152,14 +152,16 @@ export function adminConfirm(st, seat, holdId, now) {
 }
 
 /** An organiser gives a free seat to someone by name (e.g. a speaker): sold at once, never lapses. */
-export function adminAssign(st, { seat, name, ticket = 'speaker', holdId }, L, now) {
+export function adminAssign(st, { seat, name, ticket = 'speaker', holdId, showName = true }, L, now) {
   if (!validSeat(seat, L)) return fail(400, 'invalid_seat');
   if (!['speaker', 'guest', 'reserved'].includes(ticket)) return fail(400, 'invalid_ticket');
-  // "reserved": held back from sale by the organisers, without a name; free it again with adminRelease.
-  const n = ticket === 'reserved' ? null : cleanName(name);
+  // "reserved": held back from sale by the organisers; its name (optional, e.g. a guest still to pay) is for the
+  // organisers only. Free it again with adminRelease. A guest's name is public unless showName is false.
+  const n = cleanName(name);
   if (!n && ticket !== 'reserved') return fail(400, 'name_required');
   if (st.seats[seat]) return fail(409, 'seat_taken');
-  st.holds[holdId] = { seat, ticket, ...(n && { name: n }), createdAt: now, expiresAt: now, status: 'sold', payClicks: 0, assigned: true, confirmedAt: now };
+  const hideName = !!n && (ticket === 'reserved' || showName === false);
+  st.holds[holdId] = { seat, ticket, ...(n && { name: n }), ...(hideName && { hideName: true }), createdAt: now, expiresAt: now, status: 'sold', payClicks: 0, assigned: true, confirmedAt: now };
   st.seats[seat] = { holdId, status: 'sold' };
   return { status: 200 };
 }

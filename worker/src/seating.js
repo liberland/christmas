@@ -3,16 +3,18 @@
  *
  * state = {
  *   seats: { [seatId]: { holdId, status: 'held' | 'sold' } },     // only occupied seats
- *   holds: { [holdId]: { seat, ticket, ipHash, createdAt, expiresAt, status, payClicks, payClickedAt?, endedAt?, confirmedAt? } },
+ *   holds: { [holdId]: { seat, ticket, ipHash, ref, createdAt, expiresAt, status, payClicks, payClickedAt?, endedAt?, confirmedAt?, paidSession? } },
+ *   payments: { [stripeSessionId]: { at, ticket, amount, currency, name, email, holdId, seat, how } },
  * }
- * The service never talks to Stripe. It remembers which ticket was chosen for a seat and when
- * "Pay" was clicked; an organiser confirms the seat after seeing the payment.
+ * The service never calls Stripe. "Pay" opens the ticket's own Stripe Payment Link with the hold's
+ * `ref` added as client_reference_id; when Stripe reports the finished checkout (webhook), the seat
+ * is sold. Organisers can still confirm a seat by hand.
  * A hold's status is 'held' (unpaid), 'sold', 'released' (given up) or 'expired'.
  */
 const DAY = 24 * 60 * 60 * 1000;
 
 export function emptyState() {
-  return { seats: {}, holds: {} };
+  return { seats: {}, holds: {}, payments: {} };
 }
 
 export function seatIds(L) {
@@ -64,9 +66,61 @@ export function publicView(st, L, T, holdMs) {
   };
 }
 
-/** The plain Stripe link of the chosen ticket, unchanged. */
+/**
+ * The Stripe Payment Link of the chosen ticket, with the hold's reference added as
+ * client_reference_id, so Stripe's webhook can tell which seat was paid for.
+ */
 export function payUrl(h, T) {
-  return h.status === 'held' ? (T[h.ticket]?.url ?? null) : null;
+  const url = h.status === 'held' ? (T[h.ticket]?.url ?? null) : null;
+  if (!url || !h.ref) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}client_reference_id=${encodeURIComponent(h.ref)}`;
+}
+
+/** Which ticket a Stripe checkout was for, from the amount paid (in cents). */
+export function ticketForAmount(amount, T) {
+  return Object.keys(T).find((k) => T[k].url !== undefined && Math.round(T[k].price * 100) === amount) ?? null;
+}
+
+/**
+ * Stripe reports a finished checkout. The seat is found by the reference the Pay button sent
+ * (client_reference_id); without one (a ticket bought without choosing a seat, whose link opened
+ * unchanged), by the only open auto-assigned hold for that ticket. Every payment is recorded for
+ * the organisers, matched or not; the same checkout reported twice is recorded once.
+ */
+export function stripePaid(st, { sessionId, ref, amount, currency, name, email, created }, T, now) {
+  st.payments ??= {};
+  if (!sessionId) return fail(400, 'bad_event');
+  if (st.payments[sessionId]) return { status: 200, payment: st.payments[sessionId] };
+  const ticket = ticketForAmount(amount, T);
+  let id = null;
+  let how = null;
+  if (ref) {
+    id = Object.keys(st.holds).find((k) => st.holds[k].ref === ref) ?? null;
+    how = id ? 'reference' : null;
+  }
+  if (!id && ticket) {
+    const open = Object.keys(st.holds).filter((k) => {
+      const h = st.holds[k];
+      return h.status === 'held' && h.auto && h.ticket === ticket && !h.paidSession;
+    });
+    if (open.length === 1) [id, how] = [open[0], 'only open auto-assigned hold for this ticket'];
+  }
+  let seat = null;
+  const h = id && st.holds[id];
+  if (h) {
+    const owner = st.seats[h.seat];
+    if (h.status === 'held' || h.status === 'sold' || !owner) {
+      // a lapsed or given-up hold gets its chair back if no one has taken it since
+      st.seats[h.seat] = { holdId: id, status: 'sold' };
+      Object.assign(h, { status: 'sold', confirmedAt: h.confirmedAt ?? now, paidSession: sessionId });
+      seat = h.seat;
+    } else {
+      how = 'seat taken meanwhile — give this guest another seat';
+    }
+  }
+  const p = { at: (created ?? Math.floor(now / 1000)) * 1000, ticket, amount, currency: currency ?? null, name: cleanName(name), email: typeof email === 'string' ? email.slice(0, 120) : null, holdId: h ? id : null, seat, how };
+  st.payments[sessionId] = p;
+  return { status: 200, payment: p };
 }
 
 /** What the person holding a reservation sees about it. */
@@ -93,7 +147,7 @@ export function randomFreeSeat(st, L, rand = Math.random) {
  * Reserve a chair. With `auto`, the person bought a ticket without choosing a chair: a random
  * free one (not VIP) is reserved for them, and the "Pay" click is recorded at once.
  */
-export function hold(st, { seat, ticket, ipHash, holdId, auto = false, name = null }, L, T, now, holdMs, maxPerIp, rand) {
+export function hold(st, { seat, ticket, ipHash, holdId, ref = null, auto = false, name = null }, L, T, now, holdMs, maxPerIp, rand) {
   if (auto) {
     if (ticket === 'vip') return fail(400, 'not_vip_seat');
     seat = randomFreeSeat(st, L, rand);
@@ -109,7 +163,7 @@ export function hold(st, { seat, ticket, ipHash, holdId, auto = false, name = nu
   if (st.seats[seat]) return fail(409, 'seat_taken');
   const active = Object.values(st.holds).filter((h) => h.status === 'held' && h.ipHash === ipHash).length;
   if (active >= maxPerIp) return fail(429, 'too_many_holds');
-  const h = { seat, ticket, ipHash, createdAt: now, expiresAt: now + holdMs, status: 'held', payClicks: auto ? 1 : 0, auto, name: cleanName(name) };
+  const h = { seat, ticket, ipHash, createdAt: now, expiresAt: now + holdMs, status: 'held', payClicks: auto ? 1 : 0, auto, name: cleanName(name), ...(ref && { ref }) };
   if (auto) h.payClickedAt = now;
   st.holds[holdId] = h;
   st.seats[seat] = { holdId, status: 'held' };
@@ -196,7 +250,11 @@ export function adminView(st, L, T) {
       payClicks: h.payClicks ?? 0,
       payClickedAt: iso(h.payClickedAt),
       confirmedAt: iso(h.confirmedAt),
+      paidViaStripe: !!h.paidSession,
     }));
+  const payments = Object.entries(st.payments ?? {})
+    .sort((a, b) => b[1].at - a[1].at)
+    .map(([sessionId, p]) => ({ sessionId, ...p, at: iso(p.at), price: T[p.ticket]?.price ?? null }));
   const taken = Object.values(st.seats);
-  return { counts: { held: taken.filter((x) => x.status === 'held').length, sold: taken.filter((x) => x.status === 'sold').length, total: seatIds(L).length }, holds };
+  return { payments, counts: { held: taken.filter((x) => x.status === 'held').length, sold: taken.filter((x) => x.status === 'sold').length, total: seatIds(L).length }, holds };
 }

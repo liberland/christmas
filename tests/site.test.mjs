@@ -355,7 +355,7 @@ try {
       check(/Seat C4 is held for you/.test(await p.locator('.seat-hold').textContent()), 'choosing a ticket holds the seat');
       const pay = p.locator('#register .ticket-options a', { hasText: 'Pay' });
       const payHref = (await pay.getAttribute('href')) ?? '';
-      check(payHref === 'https://buy.stripe.com/14A28q5fgdOb0B07d6a3u0a', `"Pay" opens the existing General link, unchanged (${payHref})`);
+      check(/^https:\/\/buy\.stripe\.com\/14A28q5fgdOb0B07d6a3u0a\?client_reference_id=[0-9a-f]{32}$/.test(payHref ?? ''), `"Pay" opens the existing General link with the reservation's reference (${payHref})`);
       check((await p.locator('#register .ticket-options button', { hasText: 'Give up reservation' }).count()) === 1, 'held seat offers "Give up reservation"');
       check(/1 of 48 seats taken/.test(await p.locator('.seating-count').textContent()), 'held seat counts as taken');
 

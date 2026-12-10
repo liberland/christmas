@@ -169,7 +169,7 @@ const en = {
       generic: 'Something went wrong. Please try again.',
     } as Record<string, string>,
     privacy:
-      'A seat reservation is tied to a random code kept in this browser. The seating service stores the seat, the ticket you chose, when you clicked “Pay” and, only if you give one, the name shown publicly on the plan; while the hold lasts, also a one-way hash of your IP address so no one can hold many seats. It is not connected to Stripe.',
+      'A seat reservation is tied to a random code kept in this browser. The seating service stores the seat, the ticket you chose, when you clicked “Pay” and, only if you give one, the name shown publicly on the plan; while the hold lasts, also a one-way hash of your IP address so no one can hold many seats. “Pay” passes Stripe a reference to your reservation; when you pay, Stripe tells the seating service, with the name and e-mail you gave at checkout (seen only by the organisers), so your seat is confirmed automatically.',
   },
   finale: {
     viewProgramme: 'View Programme',
@@ -365,7 +365,7 @@ const zh: typeof en = {
       generic: '出现问题，请重试。',
     } as Record<string, string>,
     privacy:
-      '座位预留与保存在此浏览器中的随机代码相关联。座位服务会保存座位、您选择的门票、您点击“付款”的时间，以及（仅在您填写时）在座位图上公开显示的姓名；保留期间还会保存您 IP 地址的单向哈希值，以防一人占用多个座位。该服务与 Stripe 无任何连接。',
+      '座位预留与保存在此浏览器中的随机代码相关联。座位服务会保存座位、您选择的门票、您点击“付款”的时间，以及（仅在您填写时）在座位图上公开显示的姓名；保留期间还会保存您 IP 地址的单向哈希值，以防一人占用多个座位。“付款”会向 Stripe 传递您预留的参考编号；付款完成后，Stripe 会通知座位服务（连同您在结账时填写的姓名和电子邮件，仅主办方可见），您的座位随即自动确认。',
   },
   finale: {
     viewProgramme: '查看日程',

@@ -2,9 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle } from '../src/api.js';
+import { hmacHex } from '../src/util.js';
 
 const ORIGIN = 'https://christmas.ll.land';
-const env = { ALLOWED_ORIGINS: ORIGIN, ADMIN_TOKEN: 'admin-token-0123456789', VIP_PAYMENT_URL: 'https://buy.stripe.com/test_vip' };
+const env = { ALLOWED_ORIGINS: ORIGIN, ADMIN_TOKEN: 'admin-token-0123456789', VIP_PAYMENT_URL: 'https://buy.stripe.com/test_vip', STRIPE_WEBHOOK_SECRET: 'whsec_test_secret' };
 const H = 3600 * 1000;
 const T0 = Date.UTC(2026, 11, 9, 12);
 const AUTH = { Authorization: `Bearer ${env.ADMIN_TOKEN}` };
@@ -46,7 +47,8 @@ test('hold → everyone sees the seat as held; "Pay" is the plain, unchanged tic
   assert.equal(h.data.status, 'held');
   assert.equal(h.data.ticket, 'general');
   assert.equal(h.data.expiresAt, T0 + 24 * H);
-  assert.equal(h.data.payUrl, GENERAL);
+  assert.match(h.data.payUrl, new RegExp(`^${GENERAL}\\?client_reference_id=[0-9a-f]{32}$`));
+  assert.equal(h.data.payUrl.includes(h.data.holdId), false, 'Stripe gets a reference, not the hold secret');
   const map = await call('GET', '/seats', { ip: '9.9.9.9' });
   assert.equal(map.data.seats.find((s) => s.id === 'C4').state, 'held');
   assert.equal(map.data.counts.held, 1);
@@ -77,7 +79,7 @@ test('VIP rules: row B needs the VIP ticket, and only when a VIP link exists', a
   assert.equal((await call('POST', '/holds', { body: { seat: 'B1', ticket: 'general' } })).data.error, 'vip_seat');
   assert.equal((await call('POST', '/holds', { body: { seat: 'C1', ticket: 'vip' } })).data.error, 'not_vip_seat');
   const ok = await call('POST', '/holds', { body: { seat: 'B1', ticket: 'vip' } });
-  assert.equal(ok.data.payUrl, 'https://buy.stripe.com/test_vip');
+  assert.match(ok.data.payUrl, /^https:\/\/buy\.stripe\.com\/test_vip\?client_reference_id=/);
   const noVip = api(store(), { ...env, VIP_PAYMENT_URL: '' });
   assert.equal((await noVip('GET', '/seats')).data.vip.available, false);
   assert.equal((await noVip('POST', '/holds', { body: { seat: 'B2', ticket: 'vip' } })).data.error, 'vip_unavailable');
@@ -145,11 +147,10 @@ test('admin needs the token; the admin page itself is public HTML without data',
   assert.match(page.data, /seat reservations/);
 });
 
-test('no Stripe: there is no webhook route and pay links are never modified', async () => {
+test('Pay opens the ticket\'s own Stripe link; only a reference is added to it', async () => {
   const call = api(store());
-  assert.equal((await call('POST', '/stripe/webhook', { body: '{}' })).status, 404);
   const h = await call('POST', '/holds', { body: { seat: 'F1', ticket: 'citizen' } });
-  assert.equal(h.data.payUrl, 'https://buy.stripe.com/28EcN47no4dB1F4692a3u0b');
+  assert.match(h.data.payUrl, /^https:\/\/buy\.stripe\.com\/28EcN47no4dB1F4692a3u0b\?client_reference_id=/);
 });
 
 test('CORS: unknown origins get no allow-origin header', async () => {
@@ -249,4 +250,59 @@ test('a guest seated by the organisers can stay anonymous on the public plan (sh
   assert.equal((await call('POST', '/admin/assign', { body: { seat: 'C3', name: 'Private Guest', ticket: 'guest', showName: false }, headers: AUTH })).status, 200);
   assert.deepEqual((await call('GET', '/seats')).data.seats.find((s) => s.id === 'C3'), { id: 'C3', vip: false, state: 'sold' });
   assert.equal((await call('GET', '/admin/data', { headers: AUTH })).data.holds[0].name, 'Private Guest');
+});
+
+async function stripeEvent(call, object, { now = T0, signedAt = now, secret = env.STRIPE_WEBHOOK_SECRET, type = 'checkout.session.completed' } = {}) {
+  const raw = JSON.stringify({ id: 'evt_' + object.id, type, data: { object } });
+  const t = Math.floor(signedAt / 1000);
+  const sig = await hmacHex(secret, `${t}.${raw}`);
+  return call('POST', '/stripe/webhook', { body: raw, now, headers: { 'Stripe-Signature': `t=${t},v1=${sig}` } });
+}
+const session = (id, extra) => ({ id, object: 'checkout.session', payment_status: 'paid', currency: 'usd', created: T0 / 1000, customer_details: { name: 'Jana Nováková', email: 'jana@example.com' }, ...extra });
+
+test('Stripe webhook: the paid checkout sells the seat its Pay button pointed to; recorded once for the organisers', async () => {
+  const call = api(store());
+  const h = (await call('POST', '/holds', { body: { seat: 'C4', ticket: 'general' } })).data;
+  const ref = new URL(h.payUrl).searchParams.get('client_reference_id');
+  const r = await stripeEvent(call, session('cs_1', { client_reference_id: ref, amount_total: 10000 }), { now: T0 + H });
+  assert.deepEqual([r.status, r.data.seat], [200, 'C4']);
+  assert.equal((await call('GET', `/holds/${h.holdId}`)).data.status, 'sold');
+  assert.equal((await call('GET', '/seats', { now: T0 + 48 * H })).data.seats.find((s) => s.id === 'C4').state, 'sold', 'never lapses');
+  await stripeEvent(call, session('cs_1', { client_reference_id: ref, amount_total: 10000 }), { now: T0 + H });
+  const admin = (await call('GET', '/admin/data', { headers: AUTH })).data;
+  assert.equal(admin.payments.length, 1);
+  assert.deepEqual([admin.payments[0].seat, admin.payments[0].ticket, admin.payments[0].email, admin.payments[0].name], ['C4', 'general', 'jana@example.com', 'Jana Nováková']);
+  assert.equal(admin.holds[0].paidViaStripe, true);
+  assert.equal((await call('GET', '/seats')).data.seats.find((s) => s.id === 'C4').name, undefined, 'the payer\'s name is never public');
+});
+
+test('Stripe webhook: a lapsed hold gets its chair back if still free; a bought-without-seat ticket matches its only open auto hold', async () => {
+  const call = api(store());
+  const h = (await call('POST', '/holds', { body: { seat: 'D2', ticket: 'eresident' } })).data;
+  const ref = new URL(h.payUrl).searchParams.get('client_reference_id');
+  const late = T0 + 30 * H;
+  assert.deepEqual((await stripeEvent(call, session('cs_2', { client_reference_id: ref, amount_total: 5000 }), { now: late })).data, { seat: 'D2' });
+  const auto = (await call('POST', '/holds', { body: { ticket: 'citizen', auto: true }, ip: '4.4.4.4', now: late })).data;
+  assert.deepEqual((await stripeEvent(call, session('cs_3', { amount_total: 0, payment_status: 'no_payment_required' }), { now: late })).data, { seat: auto.seat });
+  // two open auto holds for the same ticket: no guessing, listed for the organisers instead
+  await call('POST', '/holds', { body: { ticket: 'general', auto: true }, ip: '5.5.5.5', now: late });
+  await call('POST', '/holds', { body: { ticket: 'general', auto: true }, ip: '6.6.6.6', now: late });
+  assert.deepEqual((await stripeEvent(call, session('cs_4', { amount_total: 10000 }), { now: late })).data, { seat: null });
+  const p = (await call('GET', '/admin/data', { headers: AUTH, now: late })).data.payments.find((x) => x.sessionId === 'cs_4');
+  assert.deepEqual([p.seat, p.ticket, p.holdId], [null, 'general', null]);
+});
+
+test('Stripe webhook: wrong or stale signature, unpaid sessions and other events change nothing', async () => {
+  const call = api(store());
+  const h = (await call('POST', '/holds', { body: { seat: 'E5', ticket: 'general' } })).data;
+  const ref = new URL(h.payUrl).searchParams.get('client_reference_id');
+  const paid = session('cs_5', { client_reference_id: ref, amount_total: 10000 });
+  assert.equal((await stripeEvent(call, paid, { secret: 'whsec_wrong' })).status, 400);
+  assert.equal((await stripeEvent(call, paid, { signedAt: T0 - 10 * 60 * 1000 })).status, 400, 'replayed after 5 minutes');
+  assert.equal((await call('POST', '/stripe/webhook', { body: JSON.stringify({ type: 'checkout.session.completed', data: { object: paid } }) })).status, 400, 'no signature');
+  assert.deepEqual((await stripeEvent(call, { ...paid, payment_status: 'unpaid' })).data, { ignored: true });
+  assert.deepEqual((await stripeEvent(call, paid, { type: 'payment_intent.created' })).data, { ignored: true });
+  assert.equal((await call('GET', `/holds/${h.holdId}`)).data.status, 'held');
+  const off = api(store(), { ...env, STRIPE_WEBHOOK_SECRET: '' });
+  assert.equal((await off('POST', '/stripe/webhook', { body: '{}' })).status, 503);
 });

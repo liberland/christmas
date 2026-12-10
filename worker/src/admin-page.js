@@ -30,10 +30,11 @@ export const ADMIN_PAGE = `<!doctype html>
 <body>
 <main>
   <h1>Grand Christmas Gala · seat reservations</h1>
-  <p>Names typed by guests (or given here) are shown publicly on the seat plan. Each row is one reservation: the seat, the ticket the person chose, and whether they clicked “Pay”. “Auto-assigned” means they bought without choosing a seat and got a random free one. When you see the matching payment in Stripe, press <b>Confirm paid</b>. Unconfirmed reservations lapse after 24 hours.</p>
+  <p>Names typed by guests (or given here) are shown publicly on the seat plan. Each row is one reservation: the seat, the ticket the person chose, and whether they clicked “Pay”. “Auto-assigned” means they bought without choosing a seat and got a random free one. Seats paid through the “Pay” button are confirmed automatically when Stripe reports the payment (once the Stripe webhook is set up, see worker/README.md); every payment Stripe reports is listed under <b>Payments from Stripe</b>. Otherwise, when you see the matching payment in Stripe, press <b>Confirm paid</b>. Unconfirmed reservations lapse after 24 hours.</p>
   <form id="login"><input id="token" type="password" placeholder="Admin token" autocomplete="current-password" required><button>Open</button></form>
   <div class="bar" hidden id="bar"><span id="counts"></span><select id="filter"><option value="">All</option><option value="held">Reserved (unpaid)</option><option value="sold">Sold</option><option value="ended">Lapsed / given up</option></select><button type="button" id="reload">Refresh</button><span id="err" role="alert"></span></div>
   <form class="bar" hidden id="assign"><b>Give a seat to someone:</b><input id="a-seat" placeholder="Seat, e.g. A3" size="8" required><input id="a-name" placeholder="Name"><select id="a-ticket"><option value="speaker">Speaker</option><option value="guest">Guest</option><option value="reserved">Hold back (e.g. awaiting payment)</option></select><label><input type="checkbox" id="a-show"> show name on the public plan</label><button>Assign</button></form>
+  <div class="wrap" id="paywrap" hidden><h2 style="font-size:17px;margin:8px 0">Payments from Stripe</h2><table id="paytable"><thead><tr><th>Paid</th><th>Name</th><th>E-mail</th><th>Ticket</th><th>Seat</th></tr></thead><tbody></tbody></table><h2 style="font-size:17px;margin:20px 0 8px">Reservations</h2></div>
   <div class="wrap"><table hidden id="table"><thead><tr><th>Seat</th><th>Name</th><th>Ticket</th><th>Status</th><th>Reserved</th><th>Clicked “Pay”</th><th>Lapses</th><th></th></tr></thead><tbody></tbody></table></div>
 </main>
 <script>
@@ -54,12 +55,19 @@ export const ADMIN_PAGE = `<!doctype html>
       sessionStorage.setItem('gala-admin', token);
       $('#login').hidden = true; $('#bar').hidden = false; $('#assign').hidden = false; $('#table').hidden = false;
       $('#counts').textContent = d.counts.sold + ' sold · ' + d.counts.held + ' reserved · ' + (d.counts.total - d.counts.sold - d.counts.held) + ' free of ' + d.counts.total;
+      const pb = $('#paytable tbody'); pb.textContent = '';
+      $('#paywrap').hidden = !d.payments.length;
+      for (const p of d.payments) {
+        const tr = document.createElement('tr');
+        [when(p.at), p.name || '—', p.email || '—', names[p.ticket] || (p.amount / 100) + ' ' + (p.currency || ''), p.seat ? p.seat + ' (confirmed automatically)' : 'no seat — ' + (p.how || 'no matching reservation; give a seat below')].forEach((c, i) => { const td = document.createElement('td'); td.textContent = c; if (i === 4) td.className = p.seat ? 's-sold' : 's-held'; tr.append(td); });
+        pb.append(tr);
+      }
       const f = $('#filter').value;
       const rows = d.holds.filter((h) => !f || (f === 'ended' ? h.status === 'expired' || h.status === 'released' : h.status === f));
       const tb = $('tbody'); tb.textContent = '';
       for (const h of rows) {
         const tr = document.createElement('tr');
-        const cells = [h.seat + (h.vip ? ' (VIP)' : '') + (h.auto ? ' · auto-assigned' : ''), h.name || '—', names[h.ticket] || h.ticket, h.status, when(h.reservedAt), h.payClicks ? when(h.payClickedAt) + (h.payClicks > 1 ? ' (' + h.payClicks + '×)' : '') : 'no', when(h.expiresAt)];
+        const cells = [h.seat + (h.vip ? ' (VIP)' : '') + (h.auto ? ' · auto-assigned' : ''), h.name || '—', names[h.ticket] || h.ticket, h.status + (h.paidViaStripe ? ' (Stripe)' : ''), when(h.reservedAt), h.payClicks ? when(h.payClickedAt) + (h.payClicks > 1 ? ' (' + h.payClicks + '×)' : '') : 'no', when(h.expiresAt)];
         cells.forEach((c, i) => { const td = document.createElement('td'); td.textContent = c; if (i === 3) td.className = 's-' + h.status; tr.append(td); });
         const td = document.createElement('td');
         const act = (label, path, cls, ask) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = async () => { if (ask && !confirm(ask)) return; try { await api('/' + path, { seat: h.seat, holdId: h.holdId }); load(); } catch (e) { $('#err').textContent = e.message; } }; td.append(b, ' '); };

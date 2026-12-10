@@ -10,7 +10,8 @@
  *   GET    /admin               organisers' page (in the browser)
  *   GET    /admin/data          organisers (Bearer ADMIN_TOKEN): every hold, ticket chosen, Pay clicks
  *   POST   /admin/confirm       organisers: { seat } → payment seen, seat sold
- *   POST   /admin/assign        organisers: { seat, name, ticket?: 'speaker' | 'guest' } → give a free seat to someone
+ *   POST   /admin/assign        organisers: { seat, name, ticket?: 'speaker' | 'guest' | 'reserved' } → give a free seat to someone,
+ *                                or hold it back from sale ('reserved', no name)
  *   POST   /admin/release       organisers: { seat } → free it
  *
  * `storage` is anything with async get(key) / put(key, value): the Durable Object's storage

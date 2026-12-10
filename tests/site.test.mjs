@@ -112,12 +112,24 @@ try {
   check(/AI and the state/.test(text), 'programme has the AI theme');
   check((await page.locator('input, textarea, select, form').count()) === 0, 'no form collects personal data');
   const tix = await page.$$eval('#register .ticket-options a', (as) => as.map((a) => [a.textContent.trim(), a.href, a.target, a.rel].join(' ')));
-  check(tix.length === 3 && /^General Admission — \$100 https:\/\/buy\.stripe\.com\/14A28q5fgdOb0B07d6a3u0a _blank noopener noreferrer$/.test(tix[0]) && /^E-Resident Ticket — \$50 https:\/\/buy\.stripe\.com\/eVq28qePQ5hF5Vk2WQa3u0c/.test(tix[1]) && /^Citizen Ticket — Free https:\/\/buy\.stripe\.com\/28EcN47no4dB1F4692a3u0b/.test(tix[2]), `three Stripe ticket buttons (${tix.join(' | ')})`);
+  check(tix.length === 3 && /^General Admission — \$100 https:\/\/buy\.stripe\.com\/14A28q5fgdOb0B07d6a3u0a _blank noopener noreferrer$/.test(tix[0]) && /^E-Resident Ticket — \$50until Monday 14 December https:\/\/buy\.stripe\.com\/eVq28qePQ5hF5Vk2WQa3u0c/.test(tix[1]) && /^Citizen Ticket — Freeuntil Monday 14 December https:\/\/buy\.stripe\.com\/28EcN47no4dB1F4692a3u0b/.test(tix[2]), `three Stripe ticket buttons (${tix.join(' | ')})`);
   const rsvp = await page.locator('#register .reg-address a').getAttribute('href');
   check(/^mailto:rsvp@liberland\.org\?subject=/.test(rsvp ?? ''), `RSVP link opens a pre-filled e-mail to rsvp@liberland.org (${(rsvp ?? '').slice(0, 40)}…)`);
   check(/citizen of Liberland \/ e-resident \/ member of the public/.test(decodeURIComponent(rsvp ?? '')), 'RSVP e-mail asks citizen / e-resident / public');
   const prices = await page.$$eval('.tickets li', (ls) => ls.map((l) => l.textContent.replace(/\s+/g, ' ').trim()));
-  check(prices.join('|') === 'Citizens of LiberlandFree|E-residents50 USD|General public100 USD', `ticket prices: ${prices.join(' | ')}`);
+  check(prices.join('|') === 'Citizens of Liberlanduntil Monday 14 DecemberFree|E-residentsuntil Monday 14 December50 USD|General public100 USD', `ticket prices, discounts until Monday: ${prices.join(' | ')}`);
+  {
+    // After the deadline (Monday 14 December, end of day, Prague) only the general ticket is offered.
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctx.clock.install({ time: new Date('2026-12-15T00:00:30+01:00') });
+    const late = await ctx.newPage();
+    await late.goto(url, { waitUntil: 'networkidle' });
+    await late.waitForFunction(() => document.querySelectorAll('.tickets li').length === 1);
+    const lateTix = await late.$$eval('#register .ticket-options a', (as) => as.map((a) => a.textContent.trim()));
+    const latePrices = await late.$$eval('.tickets li', (ls) => ls.map((l) => l.textContent.replace(/\s+/g, ' ').trim()));
+    check(lateTix.join('|') === 'General Admission — $100' && latePrices.join('|') === 'General public100 USD', `after Monday only General is offered (${lateTix.join(' | ')}; ${latePrices.join(' | ')})`);
+    await ctx.close();
+  }
   check(ev?.offers?.length === 3 && ev.offers.map((o) => o.price).join() === '0,50,100', 'Event structured data lists the three ticket prices');
   check(!text.includes('Reference image'), 'production build shows no reference-image tags');
 
@@ -248,7 +260,7 @@ try {
     const zhText = (await p.locator('body').textContent()) ?? '';
     check(zhText.includes('2026年12月18日（星期五）'), 'zh: date in Chinese format');
     const zhPrices = await p.$$eval('.tickets li', (ls) => ls.map((l) => l.textContent.replace(/\s+/g, '')));
-    check(zhPrices.join('|') === '利伯兰公民免费|电子居民50美元|公众100美元', `zh: ticket prices (${zhPrices.join(' | ')})`);
+    check(zhPrices.join('|') === '利伯兰公民12月14日星期一前有效免费|电子居民12月14日星期一前有效50美元|公众100美元', `zh: ticket prices (${zhPrices.join(' | ')})`);
     const zhMail = decodeURIComponent((await p.locator('#register .reg-address a').getAttribute('href')) ?? '');
     check(zhMail.startsWith('mailto:rsvp@liberland.org?subject=RSVP：') && zhMail.includes('利伯兰公民 citizen'), 'zh: RSVP e-mail pre-filled in Chinese (with English labels)');
     const leftovers = ['Discover the Gala', 'Reserve your place', 'Watch the film', 'The Faces of the Evening', 'Before you travel', 'Skip to content'].filter((x) => zhText.includes(x));
@@ -407,8 +419,11 @@ try {
 
       // who has a seat: speakers given seats by the organisers, guests who chose to show a name
       {
-        const as = await admin('/admin/assign', { seat: 'A2', name: 'Vít Jedlička', ticket: 'speaker' });
-        check(as.assigned === 'A2', 'organiser gives a front-row seat to a speaker');
+        // a front-row chair the random-seat test above did not take
+        const busy = new Set((await admin('/admin/data')).holds.filter((h) => h.status === 'held' || h.status === 'sold').map((h) => h.seat));
+        const sp = ['A2', 'A3', 'A6', 'A7'].find((x) => !busy.has(x));
+        const as = await admin('/admin/assign', { seat: sp, name: 'Vít Jedlička', ticket: 'speaker' });
+        check(as.assigned === sp, 'organiser gives a front-row seat to a speaker');
         const c3 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
         await c3.route('https://seating.test/**', serve('10.0.0.10'));
         const g = await c3.newPage();
@@ -424,7 +439,7 @@ try {
         await c3.close();
         await q.reload({ waitUntil: 'networkidle' });
         await q.locator('.seatmap').waitFor();
-        await q.locator('.seatmap button[aria-label^="Seat A2"]').hover();
+        await q.locator(`.seatmap button[aria-label^="Seat ${sp}"]`).hover();
         const i1 = (await q.locator('.seat-info').textContent()) ?? '';
         check(/Vít Jedlička/.test(i1) && /Speaker/.test(i1), `hovering a speaker's seat shows who (${i1})`);
         await q.locator('.seatmap button[aria-label^="Seat C6"]').click({ force: true }); // aria-disabled: Playwright would wait, a browser delivers the tap

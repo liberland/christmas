@@ -212,3 +212,32 @@ test('organiser assigns seats by name (speakers): sold, public name, never lapse
   const row = (await call('GET', '/admin/data', { headers: AUTH })).data.holds[0];
   assert.deepEqual([row.seat, row.name, row.ticket, row.assigned, row.status], ['A1', 'Vít Jedlička', 'speaker', true, 'sold']);
 });
+
+test('citizen and e-resident prices end after Monday 14 December (Prague); general and VIP stay on sale', async () => {
+  const call = api(store());
+  const end = Date.parse('2026-12-14T23:59:59+01:00');
+  assert.equal((await call('POST', '/holds', { body: { seat: 'C1', ticket: 'citizen' }, now: end })).status, 201);
+  const late = end + 1000;
+  for (const ticket of ['citizen', 'eresident']) {
+    const r = await call('POST', '/holds', { body: { seat: 'C2', ticket }, now: late, ip: '3.3.3.3' });
+    assert.deepEqual([r.status, r.data.error], [410, 'ticket_closed'], ticket);
+    const a = await call('POST', '/holds', { body: { ticket, auto: true }, now: late, ip: '3.3.3.3' });
+    assert.deepEqual([a.status, a.data.error], [410, 'ticket_closed'], `${ticket} without a seat`);
+  }
+  assert.equal((await call('POST', '/holds', { body: { seat: 'C2', ticket: 'general' }, now: late, ip: '3.3.3.3' })).status, 201);
+  assert.equal((await call('POST', '/holds', { body: { seat: 'B6', ticket: 'vip' }, now: late, ip: '3.3.3.3' })).status, 201);
+});
+
+test('organisers can hold seats back from sale: shown as reserved (never sold), no name, freed by release', async () => {
+  const call = api(store());
+  assert.equal((await call('POST', '/admin/assign', { body: { seat: 'D4', ticket: 'reserved' }, headers: AUTH })).status, 200);
+  const map = (await call('GET', '/seats', { now: T0 + 72 * H })).data;
+  assert.deepEqual(map.seats.find((s) => s.id === 'D4'), { id: 'D4', vip: false, state: 'held' });
+  assert.deepEqual(map.counts, { total: 48, held: 1, sold: 0, free: 47 });
+  assert.equal((await call('POST', '/holds', { body: { seat: 'D4', ticket: 'general' } })).data.error, 'seat_taken');
+  const ignored = await call('POST', '/admin/assign', { body: { seat: 'D5', ticket: 'reserved', name: 'Made-up Guest' }, headers: AUTH });
+  assert.equal(ignored.status, 200);
+  assert.equal((await call('GET', '/seats')).data.seats.find((s) => s.id === 'D5').name, undefined, 'held-back seats never carry a name');
+  assert.equal((await call('POST', '/admin/release', { body: { seat: 'D4' }, headers: AUTH })).status, 200);
+  assert.equal((await call('GET', '/seats')).data.seats.find((s) => s.id === 'D4').state, 'free');
+});

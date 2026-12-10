@@ -521,17 +521,23 @@ const base = {
     openLabel: 'RSVP by email',
     /** Admission prices. `price` 0 = free. Shown on the ticket card and in the information table. */
     tickets: [
-      { group: 'Citizens of Liberland', price: 0 },
-      { group: 'E-residents', price: 50 },
+      { group: 'Citizens of Liberland', price: 0, discount: true },
+      { group: 'E-residents', price: 50, discount: true },
       { group: 'General public', price: 100 },
-    ] as { group: string; price: number }[],
+    ] as { group: string; price: number; discount?: boolean }[],
+    /**
+     * Last moment of the citizen and e-resident prices (`discount: true`), Prague time. After it the page
+     * stops offering them, and the seating service refuses them (worker/src/config.js DISCOUNT_UNTIL —
+     * keep both in step). The Stripe links themselves stay live until someone deactivates them in Stripe.
+     */
+    discountUntil: '2026-12-14T23:59:59+01:00',
     currency: 'USD',
     /** Ticket checkout buttons (Stripe), shown in this order on the ticket card. */
     ticketLinks: [
       { key: 'general', label: 'General Admission — $100', url: 'https://buy.stripe.com/14A28q5fgdOb0B07d6a3u0a' },
-      { key: 'eresident', label: 'E-Resident Ticket — $50', url: 'https://buy.stripe.com/eVq28qePQ5hF5Vk2WQa3u0c' },
-      { key: 'citizen', label: 'Citizen Ticket — Free', url: 'https://buy.stripe.com/28EcN47no4dB1F4692a3u0b' },
-    ] as { key: 'general' | 'eresident' | 'citizen'; label: string; url: string }[],
+      { key: 'eresident', label: 'E-Resident Ticket — $50', url: 'https://buy.stripe.com/eVq28qePQ5hF5Vk2WQa3u0c', discount: true },
+      { key: 'citizen', label: 'Citizen Ticket — Free', url: 'https://buy.stripe.com/28EcN47no4dB1F4692a3u0b', discount: true },
+    ] as { key: 'general' | 'eresident' | 'citizen'; label: string; url: string; discount?: boolean }[],
     /** What people must say in their RSVP. */
     instructions: 'Registration is required. Choose your ticket below — checkout is handled by Stripe.',
     updatesUrl: 'https://liberland.org/' as string | null,

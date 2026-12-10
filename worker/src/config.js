@@ -17,9 +17,12 @@ export const MAX_HOLDS_PER_IP = 3;
  * Organisers confirm a seat by hand once they see the payment (worker/README.md).
  * The VIP link is set with the VIP_PAYMENT_URL variable, as it does not exist yet.
  */
+/** Last moment of the citizen and e-resident prices (Monday 14 December 2026, end of day, Prague). Keep in step with src/data/event.ts. */
+export const DISCOUNT_UNTIL = Date.parse('2026-12-14T23:59:59+01:00');
+
 export const TICKETS = {
   general: { price: 100, url: 'https://buy.stripe.com/14A28q5fgdOb0B07d6a3u0a' },
-  eresident: { price: 50, url: 'https://buy.stripe.com/eVq28qePQ5hF5Vk2WQa3u0c' },
-  citizen: { price: 0, url: 'https://buy.stripe.com/28EcN47no4dB1F4692a3u0b' },
+  eresident: { price: 50, url: 'https://buy.stripe.com/eVq28qePQ5hF5Vk2WQa3u0c', until: DISCOUNT_UNTIL },
+  citizen: { price: 0, url: 'https://buy.stripe.com/28EcN47no4dB1F4692a3u0b', until: DISCOUNT_UNTIL },
   vip: { price: 200, url: null },
 };

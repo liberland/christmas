@@ -238,6 +238,15 @@ test('organisers can hold seats back from sale: shown as reserved (never sold), 
   const ignored = await call('POST', '/admin/assign', { body: { seat: 'D5', ticket: 'reserved', name: 'Made-up Guest' }, headers: AUTH });
   assert.equal(ignored.status, 200);
   assert.equal((await call('GET', '/seats')).data.seats.find((s) => s.id === 'D5').name, undefined, 'held-back seats never carry a name');
+  const d5 = (await call('GET', '/admin/data', { headers: AUTH })).data.holds.find((h) => h.seat === 'D5');
+  assert.equal(d5.name, 'Made-up Guest', 'organisers still see who a held-back seat is for');
   assert.equal((await call('POST', '/admin/release', { body: { seat: 'D4' }, headers: AUTH })).status, 200);
   assert.equal((await call('GET', '/seats')).data.seats.find((s) => s.id === 'D4').state, 'free');
+});
+
+test('a guest seated by the organisers can stay anonymous on the public plan (showName: false)', async () => {
+  const call = api(store());
+  assert.equal((await call('POST', '/admin/assign', { body: { seat: 'C3', name: 'Private Guest', ticket: 'guest', showName: false }, headers: AUTH })).status, 200);
+  assert.deepEqual((await call('GET', '/seats')).data.seats.find((s) => s.id === 'C3'), { id: 'C3', vip: false, state: 'sold' });
+  assert.equal((await call('GET', '/admin/data', { headers: AUTH })).data.holds[0].name, 'Private Guest');
 });

@@ -10,8 +10,9 @@
  *   GET    /admin               organisers' page (in the browser)
  *   GET    /admin/data          organisers (Bearer ADMIN_TOKEN): every hold, ticket chosen, Pay clicks
  *   POST   /admin/confirm       organisers: { seat } → payment seen, seat sold
- *   POST   /admin/assign        organisers: { seat, name, ticket?: 'speaker' | 'guest' | 'reserved' } → give a free seat to someone,
- *                                or hold it back from sale ('reserved', no name)
+ *   POST   /admin/assign        organisers: { seat, name, ticket?: 'speaker' | 'guest' | 'reserved', showName? } → give a free seat
+ *                                to someone (showName: false keeps the name for organisers only), or hold it back
+ *                                from sale ('reserved'; any name stays private)
  *   POST   /admin/release       organisers: { seat } → free it
  *
  * `storage` is anything with async get(key) / put(key, value): the Durable Object's storage
@@ -146,7 +147,7 @@ export async function handle(request, env, storage, now = Date.now()) {
     const holdId = crypto.randomUUID();
     const st = await load(storage);
     S.sweep(st, now);
-    const r = S.adminAssign(st, { seat: body?.seat, name: body?.name, ticket: body?.ticket, holdId }, LAYOUT, now);
+    const r = S.adminAssign(st, { seat: body?.seat, name: body?.name, ticket: body?.ticket, holdId, showName: body?.showName !== false }, LAYOUT, now);
     if (!r.error) await storage.put(KEY, st);
     return json(r.error ? { error: r.error } : { assigned: body.seat }, r.status);
   }
